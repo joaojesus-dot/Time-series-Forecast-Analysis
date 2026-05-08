@@ -142,6 +142,75 @@
       "problemMatcher": []
     },
     {
+      "label": "Stage 3 - Univariate ARIMA 3min",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "python_scripts\\orchestrator.py",
+        "--data-dir",
+        "data",
+        "--output-dir",
+        "outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_3_univariate_arima_3min"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1",
+          "MPLBACKEND": "Agg"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Stage 3 - Univariate Exponential Smoothing 3min",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "python_scripts\\orchestrator.py",
+        "--data-dir",
+        "data",
+        "--output-dir",
+        "outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_3_univariate_exponential_smoothing_3min"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1",
+          "MPLBACKEND": "Agg"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Stage 3 - Univariate LSTM 3min",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "python_scripts\\orchestrator.py",
+        "--data-dir",
+        "data",
+        "--output-dir",
+        "outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_3_univariate_lstm_3min"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1",
+          "MPLBACKEND": "Agg"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "Smoke Test - Forecasting",
       "type": "shell",
       "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",

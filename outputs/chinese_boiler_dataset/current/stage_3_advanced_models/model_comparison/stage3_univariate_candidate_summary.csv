@@ -1,0 +1,4 @@
+granularity,candidate_label,mean_r2,best_r2,model_family_count
+1min,1min_d1_smooth_none,0.8173979911535368,0.8462549986835936,4
+30s,30s_d0_smooth_none,0.8060907274237733,0.8113065473077559,4
+raw,raw_d1_smooth_none,0.7273446543445277,0.8023149755226127,4

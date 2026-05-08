@@ -208,6 +208,7 @@ def resolve_current_stage_output(current_output: Path, forecasting_config: dict[
         "stage_3_univariate_exponential_smoothing_3min": current_output
         / "stage_3_advanced_models"
         / "univariate_exponential_smoothing",
+        "stage_3_univariate_lstm_3min": current_output / "stage_3_advanced_models" / "univariate_lstm",
     }
     # Unknown experimental stages are isolated under Stage 3 instead of polluting active baselines.
     return stage_dirs.get(stage_name, current_output / "stage_3_advanced_models" / sanitize_run_tag(stage_name or "forecasting"))
@@ -259,8 +260,10 @@ Path: `stage_2_horizon_impact/`
 Path: `stage_3_advanced_models/`
 
 - `univariate_mlp/`: first runnable Stage 3 model family. It compares two-hidden-layer NeuralForecast MLP variants at the 3-minute horizon. Because the parent folder already names the model family, its reports, forecast CSVs, and plots are written directly under `univariate_mlp/reports/`, `univariate_mlp/forecasting/`, and `univariate_mlp/plots/`.
-- `univariate_arima/`: future ARIMA workspace, blocked until model settings are reviewed.
-- `univariate_exponential_smoothing/`: future smoothing-model workspace, blocked until model settings are reviewed.
+- `univariate_arima/`: official Stage 3 ARIMA family. It uses rolling 3-minute-ahead ARIMA forecasts on the selected preprocessing candidates, including a rolling persistence baseline. The stage preserves and resumes existing ARIMA CSV outputs because these runs are long and should not discard partial evidence.
+- `univariate_exponential_smoothing/`: official Stage 3 exponential-smoothing family. It uses rolling 3-minute-ahead SES/Holt alpha-beta grids plus optimized StatsForecast reference models and a rolling persistence baseline.
+- `univariate_lstm/`: final Stage 3 univariate family. It compares one-layer and two-layer NeuralForecast LSTM variants at the 3-minute horizon with encoder and decoder widths matched to each candidate lookback.
+- `model_comparison/`: final offline review folder created after all Stage 3 univariate model families have run; it compares best metrics per model family and granularity, then records the candidate selected for multivariate analysis.
 
 ## Legacy Follow-Up
 
@@ -642,6 +645,7 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
         protocol["forecast_horizon"] = stage_config["forecast_horizon"]
     if "selection_mode" in stage_config:
         mlp_config["selection_mode"] = stage_config["selection_mode"]
+        univariate_config.setdefault("lstm", {})["selection_mode"] = stage_config["selection_mode"]
     if "use_selected_candidate_combinations" in stage_config:
         mlp_config["use_selected_candidate_combinations"] = bool(stage_config["use_selected_candidate_combinations"])
     if "candidate_selection" in stage_config:
@@ -654,11 +658,23 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
             raise ValueError(f"Forecasting candidate selection '{selection_name}' is not defined or is empty.")
         mlp_config["candidate_selection"] = selection_name
         mlp_config["selected_candidate_combinations"] = selected_candidates
+        for model_key in ["arima", "exponential_smoothing", "lstm"]:
+            model_config = univariate_config.setdefault(model_key, {})
+            model_config["candidate_selection"] = selection_name
+            model_config["selected_candidate_combinations"] = selected_candidates
+            model_config["use_selected_candidate_combinations"] = bool(
+                stage_config.get("use_selected_candidate_combinations", False)
+            )
     if "run_tracking_tag" in stage_config:
         run_tracking["tag"] = stage_config["run_tracking_tag"]
+    if "preserve_existing_forecasting_outputs" in stage_config:
+        forecasting_config["preserve_existing_forecasting_outputs"] = bool(
+            stage_config["preserve_existing_forecasting_outputs"]
+        )
     mlp_settings = stage_config.get("mlp_settings")
     arima_settings = stage_config.get("arima_settings")
     smoothing_settings = stage_config.get("exponential_smoothing_settings")
+    lstm_settings = stage_config.get("lstm_settings")
     if isinstance(mlp_settings, dict):
         mlp_config.update(mlp_settings)
     if isinstance(arima_settings, dict):
@@ -667,6 +683,8 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
         univariate_config.setdefault("exponential_smoothing", {}).update(
             smoothing_settings
         )
+    if isinstance(lstm_settings, dict):
+        univariate_config.setdefault("lstm", {}).update(lstm_settings)
 
 
 def load_derived_forecasting_datasets(
@@ -891,7 +909,9 @@ def write_forecasting_summary_tables(
                 "forecasts",
                 "arima_forecasts",
                 "exponential_smoothing_forecasts",
+                "lstm_forecasts",
                 "mlp_forecasts",
+                "lstm_training_history",
                 "mlp_training_history",
                 "scaled_target",
                 "mlp_metrics",

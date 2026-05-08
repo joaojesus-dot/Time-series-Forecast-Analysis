@@ -117,27 +117,42 @@
       }
     },
     "stage_3_univariate_arima_3min": {
-      "description": "Future Stage 3 placeholder: ARIMA grid at the project 3-minute horizon. Candidate pool and order grid must be reviewed before this stage is enabled.",
-      "runnable": false,
+      "description": "Stage 3 univariate ARIMA: rolling 3-minute-ahead forecasting on the selected preprocessing candidates, with direct full-test forecasting dropped after diagnostic drift checks.",
+      "runnable": true,
       "forecast_horizon": "3min",
       "selection_mode": "stage_3_univariate_arima_3min",
       "use_selected_candidate_combinations": true,
-      "candidate_selection": "stage_3_candidate_pool_pending_review",
-      "run_tracking_tag": "stage-3-arima-3min",
+      "candidate_selection": "candidate_per_granularity",
+      "run_tracking_tag": "stage-3-univariate-arima-3min",
+      "preserve_existing_forecasting_outputs": true,
       "mlp_settings": {
         "enabled": false
       },
       "arima_settings": {
         "enabled": true,
-        "p_q_values_by_granularity": {
-          "raw": [5, 15, 30],
-          "30s": [10, 20, 30],
-          "1min": [5, 10, 15]
+        "resume_existing_outputs": true,
+        "evaluation_modes": ["rolling_horizon"],
+        "p_values": [1, 2, 3],
+        "q_values": [1, 2, 3],
+        "allow_mixed_p_q": true,
+        "include_local_minima_in_p_q_grid": true,
+        "include_local_minima_lag": false,
+        "use_local_minima_as_max_p_q": true,
+        "local_minima_lag_statistic": "median",
+        "min_p_q": 1,
+        "d_grid": [0, 1],
+        "max_effective_difference_order": 2,
+        "rolling_max_windows_by_granularity": {
+          "raw": 480,
+          "30s": 240,
+          "1min": 120
         },
-        "d_values_by_granularity": {
-          "raw": [1, 2],
-          "30s": [0, 1],
-          "1min": [0, 1]
+        "include_persistence_baseline": true,
+        "timeout_seconds_per_fit": 300,
+        "timeout_seconds_by_granularity": {
+          "raw": 2100,
+          "30s": 600,
+          "1min": 300
         }
       },
       "exponential_smoothing_settings": {
@@ -145,12 +160,12 @@
       }
     },
     "stage_3_univariate_exponential_smoothing_3min": {
-      "description": "Future Stage 3 placeholder: non-seasonal exponential-smoothing variants at the project 3-minute horizon. Candidate pool and smoothing variants must be reviewed before this stage is enabled.",
-      "runnable": false,
+      "description": "Stage 3 univariate exponential smoothing: rolling 3-minute-ahead SES/Holt parameter grid with optimized StatsForecast references.",
+      "runnable": true,
       "forecast_horizon": "3min",
       "selection_mode": "stage_3_univariate_exponential_smoothing_3min",
       "use_selected_candidate_combinations": true,
-      "candidate_selection": "stage_3_candidate_pool_pending_review",
+      "candidate_selection": "candidate_per_granularity",
       "run_tracking_tag": "stage-3-exponential-smoothing-3min",
       "mlp_settings": {
         "enabled": false
@@ -160,10 +175,85 @@
       },
       "exponential_smoothing_settings": {
         "enabled": true,
-        "variants": [
-          {"name": "ses_level", "model": "simple"},
-          {"name": "holt_trend", "model": "holt"},
-          {"name": "auto_ets_nonseasonal", "model": "auto_ets", "ets_model": "ZZN"}
+        "evaluation_modes": ["rolling_horizon"],
+        "alpha_grid": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
+        "beta_grid": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
+        "include_optimized_references": true,
+        "include_persistence_baseline": true,
+        "rolling_max_windows_by_granularity": {
+          "raw": 480,
+          "30s": 240,
+          "1min": 120
+        },
+        "ets_model": "ZZN",
+        "error_type": "A"
+      }
+    },
+    "stage_3_univariate_lstm_3min": {
+      "description": "Stage 3 univariate LSTM: NeuralForecast LSTM depth comparison at the project 3-minute horizon.",
+      "runnable": true,
+      "forecast_horizon": "3min",
+      "selection_mode": "stage_3_univariate_lstm_3min",
+      "use_selected_candidate_combinations": true,
+      "candidate_selection": "candidate_per_granularity",
+      "run_tracking_tag": "stage-3-univariate-lstm-3min",
+      "mlp_settings": {
+        "enabled": false
+      },
+      "arima_settings": {
+        "enabled": false
+      },
+      "exponential_smoothing_settings": {
+        "enabled": false
+      },
+      "lstm_settings": {
+        "enabled": true,
+        "learning_rate_grid": [0.0001],
+        "use_selected_learning_rates": false,
+        "hidden_size_strategy": "match_lookback",
+        "decoder_hidden_size_strategy": "match_encoder",
+        "recurrent": false,
+        "encoder_dropout": 0.0,
+        "exclude_insample_y": false,
+        "scaler_type": "identity",
+        "batch_size": 1,
+        "windows_batch_size": 4096,
+        "inference_windows_batch_size": -1,
+        "dataloader_num_workers": 0,
+        "dataloader_pin_memory": true,
+        "accelerator": "gpu",
+        "devices": 1,
+        "random_state": 42,
+        "candidate_settings": {
+          "raw_d1_smooth_none": {
+            "learning_rate_init": 0.0001,
+            "min_steps": 5000,
+            "max_steps": 5000
+          },
+          "30s_d0_smooth_none": {
+            "learning_rate_init": 0.01,
+            "min_steps": 5000,
+            "max_steps": 12000
+          },
+          "1min_d1_smooth_none": {
+            "learning_rate_init": 0.01,
+            "min_steps": 5000,
+            "max_steps": 5000
+          }
+        },
+        "model_variants": [
+          {
+            "name": "neuralforecast_lstm_1_layer_match_lookback",
+            "engine": "neuralforecast",
+            "encoder_n_layers": 1,
+            "decoder_layers": 1
+          },
+          {
+            "name": "neuralforecast_lstm_2_layers_match_lookback",
+            "engine": "neuralforecast",
+            "encoder_n_layers": 2,
+            "decoder_layers": 2
+          }
         ]
       }
     }
@@ -314,12 +404,28 @@
     },
     "exponential_smoothing": {
       "enabled": false,
-      "season_length": 1,
-      "variants": [
-        {"name": "ses_level", "model": "simple"},
-        {"name": "holt_trend", "model": "holt"},
-        {"name": "auto_ets_nonseasonal", "model": "auto_ets", "ets_model": "ZZN"}
-      ]
+      "season_length": 1
+    },
+    "lstm": {
+      "enabled": false,
+      "engine": "neuralforecast",
+      "hidden_size_strategy": "match_lookback",
+      "decoder_hidden_size_strategy": "match_encoder",
+      "recurrent": false,
+      "encoder_dropout": 0.0,
+      "exclude_insample_y": false,
+      "learning_rate_grid": [0.001],
+      "min_steps": 5000,
+      "max_steps": 7500,
+      "batch_size": 1,
+      "windows_batch_size": 4096,
+      "inference_windows_batch_size": -1,
+      "dataloader_num_workers": 0,
+      "dataloader_pin_memory": true,
+      "accelerator": "gpu",
+      "devices": 1,
+      "random_state": 42,
+      "model_variants": []
     },
     "mlp": {
       "enabled": true,

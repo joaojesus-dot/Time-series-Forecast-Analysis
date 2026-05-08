@@ -20,10 +20,11 @@ This project forecasts an industrial boiler temperature sensor. The current proj
 - `stage_2_baseline_3min_top3`: reruns the same top-three baseline MLP candidates at the project `3min` horizon.
 - `stage_2_compare_horizon_impact`: offline plotting workflow comparing the archived `1step` and `3min` Stage 2 runs.
 - `stage_3_univariate_mlp_3min`: runnable advanced univariate MLP stage at `3min`.
-- `stage_3_univariate_arima_3min`: future ARIMA grid at `3min`; this is disabled until candidate and order settings are reviewed.
-- `stage_3_univariate_exponential_smoothing_3min`: future exponential-smoothing variants at `3min`; this is disabled until candidate and smoothing settings are reviewed.
+- `stage_3_univariate_arima_3min`: runnable ARIMA comparison at `3min` on the same selected top-three preprocessing candidates, using rolling 3-minute-ahead forecasting after direct full-test diagnostics showed severe long-path drift. This stage preserves and resumes existing ARIMA CSV outputs because it is too expensive to treat as disposable.
+- `stage_3_univariate_exponential_smoothing_3min`: runnable exponential-smoothing comparison at `3min` on the selected top-three preprocessing candidates, using rolling 3-minute-ahead SES/Holt parameter grids plus optimized StatsForecast references.
+- `stage_3_univariate_lstm_3min`: runnable final univariate neural stage at `3min`, comparing one-layer and two-layer NeuralForecast LSTM variants with encoder and decoder widths matched to each candidate lookback.
 
-Stage 3 is model-dependent. Univariate MLP is the first runnable family; ARIMA and exponential smoothing remain placeholders.
+Stage 3 is model-dependent. Univariate MLP, ARIMA, and exponential smoothing are runnable families.
 
 ## `boiler_preprocessing.json`
 
@@ -42,7 +43,7 @@ Stage 3 is model-dependent. Univariate MLP is the first runnable family; ARIMA a
 - `active_stage`: default named stage used by `orchestrator.py`.
 - `stages`: named runtime presets. A stage can set horizon, candidate list, model-family switches, and MLP/ARIMA/ETS parameters.
 - `candidate_selections.candidate_per_granularity`: the top preprocessing candidate per granularity used for fair Stage 2 horizon comparison.
-- `candidate_selections.stage_3_candidate_pool_pending_review`: wider top-tier candidate pool carried from exploratory work. It is intentionally marked pending review; before Stage 3 starts, this list should be re-analysed against the final 3-minute objective and either reduced, confirmed, or replaced.
+- `candidate_selections.stage_3_candidate_pool_pending_review`: wider top-tier candidate pool carried from exploratory work. It is intentionally marked pending review; before broader Stage 3 work starts, this list should be re-analysed against the final 3-minute objective and either reduced, confirmed, or replaced.
 - `candidate_selection_notes`: plain-language notes explaining why each candidate list exists and whether it is reviewed or pending review.
 - `experimental_protocol.dataset_prefix`: dataset name prefix used to resolve derived input frames.
 - `experimental_protocol.target_granularities`: raw, 30s, and 1min aggregated datasets used by forecasting models.
@@ -91,6 +92,22 @@ Used for the univariate neural baseline. The project feeds only lagged target va
 - `dataloader_kwargs`: Windows-friendly loader settings, currently zero workers and optional pinned memory.
 - `candidate_settings`: Stage-specific per-candidate MLP settings. Stage 3 MLP uses this to keep one learning rate per selected candidate and to give 30s a larger training-step cap.
 
+### `LSTM`
+
+Used as the final univariate neural model family. The project feeds only lagged target values and compares recurrent depth, not a wide hyperparameter grid.
+
+- `h`: forecast horizon in rows after converting the 3-minute objective to each granularity.
+- `input_size`: number of target-history rows consumed by the LSTM. It covers the same 3-minute lookback as MLP.
+- `encoder_n_layers`: number of stacked LSTM layers. Stage 3 tests one layer and two layers.
+- `encoder_hidden_size`: LSTM hidden-state width. `match_lookback` sets it equal to the candidate lookback steps.
+- `decoder_layers`: MLP decoder depth after the LSTM encoder. It mirrors `encoder_n_layers` in this stage.
+- `decoder_hidden_size`: decoder width. `match_encoder` keeps it equal to `encoder_hidden_size`.
+- `recurrent`: false, so the model predicts the configured horizon directly instead of recursively stepping through intermediate forecasts.
+- `encoder_dropout`: dropout applied to LSTM outputs. It is kept at zero for the first controlled comparison.
+- `learning_rate`, `min_steps`, `max_steps`: candidate-specific runtime policy reused from Stage 3 MLP.
+- `batch_size`, `windows_batch_size`, `inference_windows_batch_size`: training and inference batching controls reused from MLP.
+- `scaler_type`: set to `identity` because the project already scales the target before model fitting.
+
 ### `cross_validation`
 
 Used as the NeuralForecast fit/predict call for a chronological holdout block, not as teacher-style repeated cross-validation.
@@ -111,31 +128,48 @@ Used as the container for ARIMA and exponential-smoothing models.
 
 ### `ARIMA`
 
-Reserved for the future Stage 3 ARIMA run.
+Used for the Stage 3 classical univariate comparison. ARIMA is run on the selected preprocessed candidate series, so preprocessing differencing and ARIMA `d` are additive.
 
-- `order`: `(p, d, q)`. The current grid uses equal `p` and `q` values per granularity.
+- `evaluation_modes`: final ARIMA uses `rolling_horizon`; `direct_test_path` was retained only as a diagnostic contrast and dropped from the full grid after drift checks.
+- `p_values`, `q_values`: small configured AR and MA lag values. Stage 3 starts from `1, 2, 3`.
+- `allow_mixed_p_q`: when true, tests the Cartesian grid of `p_values x q_values`, so p and q can differ.
+- `include_local_minima_in_p_q_grid`: adds each candidate's local-minima lag signal as an equal `(p, q)` pair. It is not crossed against the smaller p/q grid values.
+- `use_local_minima_as_max_p_q`: estimates the local-minima lag first and uses it as the selected candidate's maximum p/q signal.
+- `d_grid`: ARIMA differencing values tested on top of the preprocessing difference order.
+- `max_effective_difference_order`: caps `preprocessing_difference_order + arima d` to avoid accidental overdifferencing.
+- `rolling_max_windows_by_granularity`: caps repeated rolling-origin fits by granularity while sampling across the test period.
+- `include_persistence_baseline`: adds a separate rolling baseline that predicts the 3-minute-ahead value as the last available value.
+- `resume_existing_outputs`: loads existing ARIMA metrics and forecasts from the official output folder before writing new rows. This protects long runs when a task is interrupted and later resumed.
+- `preserve_existing_forecasting_outputs`: stage-level setting that prevents pruning the official ARIMA output folder before the run starts.
+- `timeout_seconds_per_fit` and `timeout_seconds_by_granularity`: child-process timeout caps for each ARIMA order, including the full rolling-horizon order evaluation. Timed-out orders are recorded as failed and the grid continues. Current ARIMA caps are 5 minutes for 1min, 10 minutes for 30s, and 35 minutes for raw.
 - `season_length`: one, because the current ARIMA setup is non-seasonal.
 - `seasonal_order`: `(0, 0, 0)`, meaning no seasonal ARIMA component.
 - `method`: fitting method passed through to StatsForecast.
 
+### Exponential Smoothing / ETS
+
+Used for the Stage 3 smoothing comparison. The manual SES and Holt grids are the primary parameter evidence; optimized StatsForecast models are reference checks.
+
+- `evaluation_modes`: final ETS uses `rolling_horizon`, matching the 3-minute operational forecasting question.
+- `alpha_grid`: manual SES/Holt level-smoothing values tested.
+- `beta_grid`: manual Holt trend-smoothing values tested. Pairs are filtered to `beta <= alpha`.
+- `include_optimized_references`: adds StatsForecast optimized SES, Holt, and AutoETS reference models.
+- `include_persistence_baseline`: adds a separate rolling baseline that predicts the 3-minute-ahead value as the last available value.
+- `rolling_max_windows_by_granularity`: caps repeated rolling-origin fits by granularity while sampling across the test period.
+- `error_type`: Holt error type passed to StatsForecast for the optimized reference, currently additive.
+- `ets_model`: AutoETS model string, currently `ZZN`, allowing automatic error/trend selection with no seasonality.
+
 ### `SimpleExponentialSmoothingOptimized`
 
-Reserved for the future Stage 3 simple exponential-smoothing run.
-
-- `season_length`: one, because the configured variant is non-seasonal.
+Used as an optimized SES reference. StatsForecast optimizes alpha internally but does not expose it directly, so the project recomputes alpha from the same SES squared-error objective for reporting.
 
 ### `Holt`
 
-Reserved for the future Stage 3 trend-aware smoothing run.
-
-- `season_length`: one, keeping the model non-seasonal.
+Used as an optimized trend-aware reference. The project extracts optimized alpha and beta from `model.model_["par"]`.
 
 ### `AutoETS`
 
-Reserved for the future Stage 3 automatic ETS run.
-
-- `season_length`: one, no seasonal cycle.
-- `model`: currently `ZZN`, allowing automatic error/trend selection with no seasonality.
+Used as an optimized ETS reference. The project extracts alpha, beta, gamma, and phi from `model.model_["par"]` when those parameters are active.
 
 ## Runtime Arguments
 
@@ -150,6 +184,7 @@ Reserved for the future Stage 3 automatic ETS run.
 ## Offline Plot Scripts
 
 - `python_scripts/plots.py --compare-archived-stages`: compares two archived Stage 2 MLP runs on the same preprocessing candidates. It writes metric bars and forecast/error overlays under `current/stage_2_horizon_impact/comparison/`.
+- `python_scripts/plots.py --review-stage3-univariate`: writes `current/stage_3_advanced_models/model_comparison/` with best Stage 3 MLP, ARIMA, ETS, and LSTM metrics per granularity, an R2 plot across granularities, and the final univariate conclusion.
 - `python_scripts/offline_stage2_plots.py`: legacy helper for the old advanced univariate result set. Treat its outputs as legacy.
 
 ## Legacy Cleanup

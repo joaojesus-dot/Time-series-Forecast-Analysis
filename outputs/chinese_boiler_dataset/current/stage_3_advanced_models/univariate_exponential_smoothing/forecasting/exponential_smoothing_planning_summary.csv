@@ -1,0 +1,4 @@
+granularity,candidate_label,preprocessing_difference_order,rolling_max_windows,rolling_horizon_steps,manual_ses_models,manual_holt_models,optimized_reference_models,total_models
+raw,raw_d1_smooth_none,1,480,36,9,54,3,66
+30s,30s_d0_smooth_none,0,240,6,9,54,3,66
+1min,1min_d1_smooth_none,1,120,3,9,54,3,66

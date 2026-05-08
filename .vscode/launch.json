@@ -154,6 +154,81 @@
       ]
     },
     {
+      "name": "Stage 3 - Univariate ARIMA 3min",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\python_scripts\\orchestrator.py",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "redirectOutput": true,
+      "justMyCode": true,
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "MPLBACKEND": "Agg",
+        "PYTHONPATH": "${workspaceFolder}\\python_scripts"
+      },
+      "args": [
+        "--data-dir",
+        "${workspaceFolder}\\data",
+        "--output-dir",
+        "${workspaceFolder}\\outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_3_univariate_arima_3min"
+      ]
+    },
+    {
+      "name": "Stage 3 - Univariate Exponential Smoothing 3min",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\python_scripts\\orchestrator.py",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "redirectOutput": true,
+      "justMyCode": true,
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "MPLBACKEND": "Agg",
+        "PYTHONPATH": "${workspaceFolder}\\python_scripts"
+      },
+      "args": [
+        "--data-dir",
+        "${workspaceFolder}\\data",
+        "--output-dir",
+        "${workspaceFolder}\\outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_3_univariate_exponential_smoothing_3min"
+      ]
+    },
+    {
+      "name": "Stage 3 - Univariate LSTM 3min",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\python_scripts\\orchestrator.py",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "redirectOutput": true,
+      "justMyCode": true,
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "MPLBACKEND": "Agg",
+        "PYTHONPATH": "${workspaceFolder}\\python_scripts"
+      },
+      "args": [
+        "--data-dir",
+        "${workspaceFolder}\\data",
+        "--output-dir",
+        "${workspaceFolder}\\outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_3_univariate_lstm_3min"
+      ]
+    },
+    {
       "name": "Smoke Test - Forecasting",
       "type": "debugpy",
       "request": "launch",

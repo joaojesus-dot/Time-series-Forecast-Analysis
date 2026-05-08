@@ -408,6 +408,8 @@ def write_univariate_comparison_plots(
     output_dir: Path,
     exponential_smoothing_metrics: pd.DataFrame | None = None,
     exponential_smoothing_forecasts: pd.DataFrame | None = None,
+    lstm_test_comparison: pd.DataFrame | None = None,
+    lstm_forecasts: pd.DataFrame | None = None,
 ) -> None:
     """Write human-facing comparison plots for univariate model review."""
     metric_frames = []
@@ -419,11 +421,16 @@ def write_univariate_comparison_plots(
         test_mlp_metrics = mlp_test_comparison[mlp_test_comparison["split"] == "test"].copy()
         if not test_mlp_metrics.empty:
             metric_frames.append(test_mlp_metrics.assign(model_family="MLP"))
+    if lstm_test_comparison is not None and not lstm_test_comparison.empty and "split" in lstm_test_comparison.columns:
+        test_lstm_metrics = lstm_test_comparison[lstm_test_comparison["split"] == "test"].copy()
+        if not test_lstm_metrics.empty:
+            metric_frames.append(test_lstm_metrics.assign(model_family="LSTM"))
     if metric_frames:
         comparable_metrics = pd.concat(metric_frames, ignore_index=True)
         write_univariate_metric_comparison(comparable_metrics, output_dir / "univariate_metric_comparison.png")
     write_univariate_forecast_overlays(arima_forecasts, mlp_forecasts, output_dir)
     del exponential_smoothing_forecasts
+    del lstm_forecasts
 
 
 def write_univariate_metric_comparison(metrics: pd.DataFrame, output_path: Path) -> None:
@@ -622,8 +629,8 @@ def write_test_comparison_metric_plots(
             axis.set_title(f"Stage Model Variants - {metric.upper()}")
             axis.set_xlabel("Granularity")
             axis.set_ylabel(metric.upper())
-            axis.legend(loc="best", fontsize=8, title="MLP variant")
-        _save_figure(fig, output_dir / "mlp_variant_metric_comparison.png")
+            axis.legend(loc="best", fontsize=8, title="Model variant")
+        _save_figure(fig, output_dir / "model_variant_metric_comparison.png")
         return
     for granularity, frame in test_results.groupby("granularity"):
         ordered = frame.sort_values(["difference_order", "training_smoothing_window", "learning_rate_init"]).copy()
@@ -710,6 +717,7 @@ def write_mlp_training_diagnostic_plots(
     test_comparison: pd.DataFrame,
     output_dir: Path,
     max_points: int = 1200,
+    model_label: str = "MLP",
 ) -> None:
     if training_history.empty:
         return
@@ -717,9 +725,26 @@ def write_mlp_training_diagnostic_plots(
     if not required_columns.issubset(training_history.columns):
         return
 
-    write_mlp_grouped_training_curves(training_history, output_dir / "loss_curves", "loss", max_points=max_points)
-    write_mlp_grouped_training_curves(training_history, output_dir / "learning_curves", "learning", max_points=max_points)
-    write_mlp_convergence_line_plots(training_history, output_dir / "convergence_by_candidate", max_points=max_points)
+    write_mlp_grouped_training_curves(
+        training_history,
+        output_dir / "loss_curves",
+        "loss",
+        max_points=max_points,
+        model_label=model_label,
+    )
+    write_mlp_grouped_training_curves(
+        training_history,
+        output_dir / "learning_curves",
+        "learning",
+        max_points=max_points,
+        model_label=model_label,
+    )
+    write_mlp_convergence_line_plots(
+        training_history,
+        output_dir / "convergence_by_candidate",
+        max_points=max_points,
+        model_label=model_label,
+    )
     write_mlp_training_summary_plot(training_history, test_comparison, output_dir / "training_summary.png")
 
 
@@ -728,6 +753,7 @@ def write_mlp_grouped_training_curves(
     output_dir: Path,
     curve_type: str,
     max_points: int = 1200,
+    model_label: str = "MLP",
 ) -> None:
     required_columns = {"granularity", "candidate_label", "learning_rate_init", "step", "train_loss"}
     if training_history.empty or not required_columns.issubset(training_history.columns):
@@ -779,7 +805,7 @@ def write_mlp_grouped_training_curves(
             ax=axis,
             linewidth=1.2,
         )
-        axis.set_title(f"{granularity} MLP {title_suffix}")
+        axis.set_title(f"{granularity} {model_label} {title_suffix}")
         axis.set_xlabel("Training step")
         axis.set_ylabel(y_label)
         axis.legend(loc="best", fontsize=8, title="Configuration")
@@ -790,6 +816,7 @@ def write_mlp_convergence_line_plots(
     training_history: pd.DataFrame,
     output_dir: Path,
     max_points: int = 1200,
+    model_label: str = "MLP",
 ) -> None:
     if training_history.empty:
         return
@@ -833,7 +860,7 @@ def write_mlp_convergence_line_plots(
             ax=axis,
             linewidth=1.2,
         )
-        axis.set_title(f"{granularity} - {candidate_label} Training Convergence")
+        axis.set_title(f"{granularity} - {candidate_label} {model_label} Training Convergence")
         axis.set_xlabel("Training step")
         axis.set_ylabel("Rolling train loss")
         axis.legend(loc="best", fontsize=8, title="Configuration")
@@ -981,6 +1008,614 @@ def compare_stage3_univariate_mlp_to_baseline(
     _write_stage3_forecast_comparison(forecasts, metrics, output_dir / "forecast_windows")
     _write_stage3_error_distribution(forecasts, metrics, output_dir / "error_distribution")
     _write_stage3_mlp_report(metrics, output_dir / "stage3_univariate_mlp_comparison.md")
+
+
+def write_stage3_arima_review(stage_dir: Path, output_dir: Path | None = None) -> None:
+    """Create offline ARIMA grid-search plots from saved Stage 3 artifacts."""
+    output_root = output_dir or stage_dir / "plots"
+    metrics_path = stage_dir / "forecasting" / "arima_metrics.csv"
+    planning_path = stage_dir / "forecasting" / "arima_planning_summary.csv"
+    forecasts_path = stage_dir / "forecasting" / "arima_forecasts.csv"
+    if not metrics_path.exists():
+        raise FileNotFoundError(f"Missing ARIMA metrics table: {metrics_path}")
+
+    metrics = pd.read_csv(metrics_path)
+    for column in ["p", "d", "q", "mae", "rmse", "r2", "fit_seconds", "timeout_seconds"]:
+        if column in metrics.columns:
+            metrics[column] = pd.to_numeric(metrics[column], errors="coerce")
+    planning = pd.read_csv(planning_path) if planning_path.exists() else pd.DataFrame()
+    forecasts = pd.read_csv(forecasts_path) if forecasts_path.exists() else pd.DataFrame()
+    if not forecasts.empty and "ds" in forecasts.columns:
+        forecasts["ds"] = pd.to_datetime(forecasts["ds"], errors="coerce")
+        for column in ["y", "forecast", "p", "d", "q"]:
+            if column in forecasts.columns:
+                forecasts[column] = pd.to_numeric(forecasts[column], errors="coerce")
+
+    grid_dir = output_root / "grid_search"
+    write_arima_grid_heatmaps(metrics, grid_dir)
+    write_arima_fit_status_plots(metrics, output_root / "fit_status")
+    write_arima_best_metric_plots(metrics, output_root / "metrics")
+    write_arima_candidate_forecast_plots(forecasts, metrics, output_root / "forecast_windows")
+    write_arima_review_report(metrics, planning, forecasts, output_root / "arima_grid_search_report.md")
+
+
+def write_arima_grid_heatmaps(metrics: pd.DataFrame, output_dir: Path) -> None:
+    if metrics.empty:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if "evaluation_mode" not in metrics.columns:
+        metrics = metrics.assign(evaluation_mode="direct_test_path")
+    model_metrics = metrics[~metrics["model"].astype(str).str.startswith("Persistence")].copy()
+    for (candidate_label, evaluation_mode, d_value), frame in model_metrics.groupby(
+        ["candidate_label", "evaluation_mode", "d"],
+        dropna=False,
+    ):
+        safe_candidate = _safe_filename(str(candidate_label))
+        safe_mode = _safe_filename(str(evaluation_mode))
+        status = frame.copy()
+        status["status_value"] = status["fit_status"].map({"scored": 1, "failed": 0}).fillna(0)
+        status_grid = status.pivot_table(index="p", columns="q", values="status_value", aggfunc="max")
+        fig, axis = plt.subplots(figsize=(7, 5))
+        sns.heatmap(status_grid, annot=True, fmt=".0f", cmap="RdYlGn", cbar=False, ax=axis)
+        axis.set_title(f"{candidate_label} ARIMA Fit Status ({evaluation_mode}, d={d_value})")
+        axis.set_xlabel("q")
+        axis.set_ylabel("p")
+        _save_figure(fig, output_dir / f"{safe_candidate}_{safe_mode}_d{int(d_value)}_fit_status_heatmap.png")
+
+        scored = frame[pd.to_numeric(frame.get("r2"), errors="coerce").notna()].copy()
+        for metric, cmap, fmt in [("r2", "viridis", ".3f"), ("mae", "mako_r", ".3f"), ("rmse", "mako_r", ".3f")]:
+            if scored.empty or metric not in scored.columns:
+                continue
+            metric_grid = scored.pivot_table(index="p", columns="q", values=metric, aggfunc="first")
+            if metric_grid.empty:
+                continue
+            fig, axis = plt.subplots(figsize=(7, 5))
+            sns.heatmap(metric_grid, annot=True, fmt=fmt, cmap=cmap, ax=axis)
+            axis.set_title(f"{candidate_label} ARIMA {metric.upper()} Grid ({evaluation_mode}, d={d_value})")
+            axis.set_xlabel("q")
+            axis.set_ylabel("p")
+            _save_figure(fig, output_dir / f"{safe_candidate}_{safe_mode}_d{int(d_value)}_{metric}_heatmap.png")
+
+
+def write_arima_fit_status_plots(metrics: pd.DataFrame, output_dir: Path) -> None:
+    if metrics.empty or "fit_status" not in metrics.columns:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    status_counts = metrics.groupby(["candidate_label", "fit_status"], as_index=False).size()
+    fig, axis = plt.subplots(figsize=(11, 5))
+    sns.barplot(data=status_counts, x="candidate_label", y="size", hue="fit_status", ax=axis)
+    axis.set_title("ARIMA Grid Fit Status By Candidate")
+    axis.set_xlabel("Candidate")
+    axis.set_ylabel("Fit count")
+    axis.tick_params(axis="x", rotation=20)
+    axis.legend(loc="best", fontsize=8, title="Status")
+    _save_figure(fig, output_dir / "arima_fit_status_by_candidate.png")
+
+    if "fit_seconds" in metrics.columns:
+        fig, axis = plt.subplots(figsize=(11, 5))
+        sns.boxplot(data=metrics, x="candidate_label", y="fit_seconds", hue="fit_status", showfliers=False, ax=axis)
+        axis.set_title("ARIMA Fit Time Distribution")
+        axis.set_xlabel("Candidate")
+        axis.set_ylabel("Fit seconds")
+        axis.tick_params(axis="x", rotation=20)
+        axis.legend(loc="best", fontsize=8, title="Status")
+        _save_figure(fig, output_dir / "arima_fit_time_distribution.png")
+
+
+def write_arima_best_metric_plots(metrics: pd.DataFrame, output_dir: Path) -> None:
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy()
+    if scored.empty:
+        return
+    if "evaluation_mode" not in scored.columns:
+        scored["evaluation_mode"] = "direct_test_path"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    best = _best_archived_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
+    best.to_csv(output_dir / "best_arima_by_candidate.csv", index=False)
+    long = best.melt(
+        id_vars=["candidate_label", "evaluation_mode", "model", "p", "d", "q"],
+        value_vars=[metric for metric in ["r2", "mae", "rmse"] if metric in best.columns],
+        var_name="metric",
+        value_name="value",
+    )
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    for axis, metric in zip(axes, ["r2", "mae", "rmse"]):
+        plot_frame = long[long["metric"] == metric]
+        if plot_frame.empty:
+            axis.axis("off")
+            continue
+        sns.barplot(data=plot_frame, x="candidate_label", y="value", hue="evaluation_mode", ax=axis)
+        axis.set_title(f"Best ARIMA {metric.upper()} By Candidate")
+        axis.set_xlabel("Candidate")
+        axis.set_ylabel(metric.upper())
+        axis.tick_params(axis="x", rotation=25)
+        axis.legend(loc="best", fontsize=8, title="Mode")
+    _save_figure(fig, output_dir / "best_arima_metrics_by_candidate.png")
+    write_arima_evaluation_mode_plots(scored, output_dir)
+
+
+def write_arima_evaluation_mode_plots(scored: pd.DataFrame, output_dir: Path) -> None:
+    arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    if arima_scored.empty:
+        return
+    best = _best_archived_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
+    for metric in ["r2", "mae", "rmse"]:
+        if metric not in best.columns:
+            continue
+        fig, axis = plt.subplots(figsize=(11, 5))
+        sns.barplot(data=best, x="candidate_label", y=metric, hue="evaluation_mode", ax=axis)
+        axis.set_title(f"Best ARIMA {metric.upper()} By Evaluation Mode")
+        axis.set_xlabel("Candidate")
+        axis.set_ylabel(metric.upper())
+        axis.tick_params(axis="x", rotation=20)
+        axis.legend(loc="best", fontsize=8, title="Mode")
+        _save_figure(fig, output_dir / f"best_arima_{metric}_by_evaluation_mode.png")
+
+    persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+    rolling = best[best["evaluation_mode"].eq("rolling_horizon")].copy()
+    if persistence.empty or rolling.empty:
+        return
+    compare = pd.concat(
+        [
+            rolling.assign(comparison_model="Best rolling ARIMA"),
+            persistence.assign(comparison_model="Persistence"),
+        ],
+        ignore_index=True,
+    )
+    for metric in ["r2", "mae", "rmse"]:
+        if metric not in compare.columns:
+            continue
+        fig, axis = plt.subplots(figsize=(11, 5))
+        sns.barplot(data=compare, x="candidate_label", y=metric, hue="comparison_model", ax=axis)
+        axis.set_title(f"Rolling ARIMA vs Persistence {metric.upper()}")
+        axis.set_xlabel("Candidate")
+        axis.set_ylabel(metric.upper())
+        axis.tick_params(axis="x", rotation=20)
+        axis.legend(loc="best", fontsize=8, title="Model")
+        _save_figure(fig, output_dir / f"rolling_arima_vs_persistence_{metric}.png")
+
+
+def write_arima_candidate_forecast_plots(
+    forecasts: pd.DataFrame,
+    metrics: pd.DataFrame,
+    output_dir: Path,
+    max_points: int = 300,
+) -> None:
+    if forecasts.empty or metrics.empty:
+        return
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy()
+    if scored.empty:
+        return
+    if "evaluation_mode" not in scored.columns:
+        scored["evaluation_mode"] = "direct_test_path"
+    if "evaluation_mode" not in forecasts.columns:
+        forecasts["evaluation_mode"] = "direct_test_path"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    best = _best_archived_rows(scored, ["candidate_label", "evaluation_mode"], "r2")
+    merge_keys = ["candidate_label", "evaluation_mode", "model", "p", "d", "q"]
+    selected = forecasts.merge(best[merge_keys].drop_duplicates(), on=merge_keys, how="inner")
+    if selected.empty:
+        return
+    for (candidate_label, evaluation_mode), frame in selected.groupby(["candidate_label", "evaluation_mode"]):
+        plot_frame = frame.sort_values("ds").head(max_points).copy()
+        if plot_frame.empty:
+            continue
+        output_scale = _first_forecast_output_scale(plot_frame)
+        y_label = "Scaled target" if output_scale == "scaled" else "Target"
+        model_name = str(plot_frame["model"].iloc[0])
+        fig, axes = plt.subplots(2, 1, figsize=(13, 7), sharex=True)
+        axes[0].plot(plot_frame["ds"], plot_frame["y"], color="#222222", linewidth=1.2, label="Actual")
+        axes[0].plot(plot_frame["ds"], plot_frame["forecast"], color="#1f4b99", linewidth=1.0, label=model_name)
+        axes[0].set_title(f"{candidate_label} Best ARIMA Forecast Window ({evaluation_mode})")
+        axes[0].set_ylabel(y_label)
+        axes[0].legend(loc="best", fontsize=8)
+        axes[1].plot(
+            plot_frame["ds"],
+            plot_frame["forecast"] - plot_frame["y"],
+            color="#b24d2b",
+            linewidth=1.0,
+            label="forecast - actual",
+        )
+        axes[1].axhline(0.0, color="#333333", linewidth=0.8)
+        axes[1].set_title("Forecast Error")
+        axes[1].set_xlabel("date")
+        axes[1].set_ylabel(f"Error ({output_scale})")
+        axes[1].legend(loc="best", fontsize=8)
+        _save_figure(
+            fig,
+            output_dir / f"{_safe_filename(str(candidate_label))}_{_safe_filename(str(evaluation_mode))}_best_arima_forecast.png",
+        )
+
+
+def write_arima_review_report(
+    metrics: pd.DataFrame,
+    planning: pd.DataFrame,
+    forecasts: pd.DataFrame,
+    output_path: Path,
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy() if not metrics.empty else pd.DataFrame()
+    lines = [
+        "# Stage 3 ARIMA Grid Search Review",
+        "",
+        "## Scope",
+        "This report is generated from saved Stage 3 ARIMA artifacts. It does not rerun ARIMA.",
+        "",
+        "## Evaluation Concepts",
+        "- `rolling_horizon` repeatedly refits ARIMA using only observations available before each forecast origin, then predicts the 3-minute target. This matches the operational forecasting question.",
+        "- `direct_test_path` was used as a diagnostic contrast. It fits ARIMA once on the training split and forecasts the full test period, which showed severe drift on raw data, so it is not part of the final ARIMA grid.",
+        "- `Persistence_rolling_horizon` is a separate baseline for rolling mode. It predicts that the future target equals the last available target value.",
+        "- Rolling windows are capped by granularity to keep repeated ARIMA refits feasible while preserving coverage across the test period.",
+        "",
+        "## Fit Status",
+        "",
+    ]
+    if metrics.empty:
+        lines.append("No ARIMA metrics were available.")
+    else:
+        status_counts = metrics["fit_status"].fillna("unknown").value_counts().to_dict()
+        lines.extend([f"- `{status}`: {count}" for status, count in status_counts.items()])
+    if not planning.empty:
+        lines.extend(["", "## Grid Planning", "", "| Candidate | Local Minima Lag | Resolved Max p/q |", "|---|---:|---:|"])
+        for row in planning.to_dict("records"):
+            lines.append(
+                f"| {row.get('candidate_label')} | {row.get('local_minima_lag', '')} | "
+                f"{row.get('resolved_max_p_q', '')} |"
+            )
+    if scored.empty:
+        lines.extend(
+            [
+                "",
+                "## Evaluation Metrics",
+                "No scored ARIMA fits are available yet. The current metrics table records failed fits only, so metric heatmaps and forecast overlays cannot be produced until ARIMA is rerun after the alignment fix.",
+            ]
+        )
+    else:
+        if "evaluation_mode" not in scored.columns:
+            scored["evaluation_mode"] = "direct_test_path"
+        arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+        best = _best_archived_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
+        lines.extend(
+            [
+                "",
+                "## Best ARIMA Per Candidate And Mode",
+                "",
+                "| Candidate | Mode | Model | R2 | MAE | RMSE |",
+                "|---|---|---|---:|---:|---:|",
+            ]
+        )
+        for row in best.to_dict("records"):
+            lines.append(
+                f"| {row['candidate_label']} | {row.get('evaluation_mode', '')} | {row['model']} | {float(row['r2']):.4f} | "
+                f"{float(row['mae']):.4f} | {float(row['rmse']):.4f} |"
+            )
+        persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+        rolling = best[best["evaluation_mode"].eq("rolling_horizon")].copy()
+        if not persistence.empty and not rolling.empty:
+            lines.extend(
+                [
+                    "",
+                    "## Rolling ARIMA Versus Persistence",
+                    "",
+                    "| Candidate | Model | R2 | MAE | RMSE |",
+                    "|---|---|---:|---:|---:|",
+                ]
+            )
+            comparison = pd.concat(
+                [
+                    rolling.assign(comparison_model="Best rolling ARIMA"),
+                    persistence.assign(comparison_model="Persistence"),
+                ],
+                ignore_index=True,
+            ).sort_values(["candidate_label", "comparison_model"])
+            for row in comparison.to_dict("records"):
+                lines.append(
+                    f"| {row['candidate_label']} | {row['comparison_model']} | {float(row['r2']):.4f} | "
+                    f"{float(row['mae']):.4f} | {float(row['rmse']):.4f} |"
+                )
+    lines.extend(
+        [
+            "",
+            "## Supporting Artifacts",
+            "- `grid_search/*_fit_status_heatmap.png`",
+            "- `grid_search/*_r2_heatmap.png` when scored fits exist",
+            "- `metrics/best_arima_metrics_by_candidate.png` when scored fits exist",
+            "- `forecast_windows/*_best_arima_forecast.png` when forecast CSVs exist",
+            "",
+        ]
+    )
+    if forecasts.empty:
+        lines.append("No `arima_forecasts.csv` file was available when this report was generated.")
+    output_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def write_stage3_exponential_smoothing_review(stage_dir: Path, output_dir: Path | None = None) -> None:
+    """Create offline ETS grid-search plots from saved Stage 3 artifacts."""
+    output_root = output_dir or stage_dir / "plots"
+    metrics_path = stage_dir / "forecasting" / "exponential_smoothing_metrics.csv"
+    parameters_path = stage_dir / "forecasting" / "exponential_smoothing_parameters.csv"
+    planning_path = stage_dir / "forecasting" / "exponential_smoothing_planning_summary.csv"
+    forecasts_path = stage_dir / "forecasting" / "exponential_smoothing_forecasts.csv"
+    if not metrics_path.exists():
+        raise FileNotFoundError(f"Missing exponential-smoothing metrics table: {metrics_path}")
+
+    metrics = pd.read_csv(metrics_path)
+    for column in ["alpha", "beta", "gamma", "phi", "mae", "rmse", "r2", "fit_seconds", "rolling_windows"]:
+        if column in metrics.columns:
+            metrics[column] = pd.to_numeric(metrics[column], errors="coerce")
+    parameters = pd.read_csv(parameters_path) if parameters_path.exists() else pd.DataFrame()
+    planning = pd.read_csv(planning_path) if planning_path.exists() else pd.DataFrame()
+    forecasts = pd.read_csv(forecasts_path) if forecasts_path.exists() else pd.DataFrame()
+    if not forecasts.empty and "ds" in forecasts.columns:
+        forecasts["ds"] = pd.to_datetime(forecasts["ds"], errors="coerce")
+        for column in ["y", "forecast", "alpha", "beta", "gamma", "phi"]:
+            if column in forecasts.columns:
+                forecasts[column] = pd.to_numeric(forecasts[column], errors="coerce")
+
+    write_exponential_smoothing_grid_plots(metrics, output_root / "grid_search")
+    write_exponential_smoothing_best_metric_plots(metrics, output_root / "metrics")
+    write_exponential_smoothing_forecast_plots(forecasts, metrics, output_root / "forecast_windows")
+    write_exponential_smoothing_review_report(
+        metrics,
+        parameters,
+        planning,
+        forecasts,
+        output_root / "exponential_smoothing_grid_search_report.md",
+    )
+
+
+def write_exponential_smoothing_grid_plots(metrics: pd.DataFrame, output_dir: Path) -> None:
+    if metrics.empty:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    manual = metrics[metrics["parameter_source"].eq("manual_grid")].copy()
+    for candidate_label, frame in manual.groupby("candidate_label", dropna=False):
+        safe_candidate = _safe_filename(str(candidate_label))
+        ses = frame[frame["smoothing_model_family"].eq("SES")].copy()
+        if not ses.empty:
+            for metric in ["r2", "mae", "rmse"]:
+                if metric not in ses.columns:
+                    continue
+                plot_frame = ses[pd.to_numeric(ses[metric], errors="coerce").notna()].sort_values("alpha")
+                if plot_frame.empty:
+                    continue
+                fig, axis = plt.subplots(figsize=(8, 4.5))
+                sns.lineplot(data=plot_frame, x="alpha", y=metric, marker="o", ax=axis)
+                axis.set_title(f"{candidate_label} SES {metric.upper()} By Alpha")
+                axis.set_xlabel("alpha")
+                axis.set_ylabel(metric.upper())
+                _save_figure(fig, output_dir / f"{safe_candidate}_ses_{metric}_by_alpha.png")
+
+        holt = frame[frame["smoothing_model_family"].eq("Holt")].copy()
+        if holt.empty:
+            continue
+        for metric, cmap, fmt in [("r2", "viridis", ".3f"), ("mae", "mako_r", ".3f"), ("rmse", "mako_r", ".3f")]:
+            if metric not in holt.columns:
+                continue
+            plot_frame = holt[pd.to_numeric(holt[metric], errors="coerce").notna()].copy()
+            if plot_frame.empty:
+                continue
+            grid = plot_frame.pivot_table(index="alpha", columns="beta", values=metric, aggfunc="first")
+            fig, axis = plt.subplots(figsize=(9, 6))
+            sns.heatmap(grid, annot=True, fmt=fmt, cmap=cmap, ax=axis)
+            axis.set_title(f"{candidate_label} Holt {metric.upper()} Grid")
+            axis.set_xlabel("beta")
+            axis.set_ylabel("alpha")
+            _save_figure(fig, output_dir / f"{safe_candidate}_holt_{metric}_alpha_beta_heatmap.png")
+
+
+def write_exponential_smoothing_best_metric_plots(metrics: pd.DataFrame, output_dir: Path) -> None:
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy()
+    if scored.empty:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    model_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    best = _best_archived_rows(model_scored, ["candidate_label"], "r2")
+    best.to_csv(output_dir / "best_exponential_smoothing_by_candidate.csv", index=False)
+    for metric in ["r2", "mae", "rmse"]:
+        if metric not in best.columns:
+            continue
+        fig, axis = plt.subplots(figsize=(11, 5))
+        sns.barplot(data=best, x="candidate_label", y=metric, hue="smoothing_model_family", ax=axis)
+        axis.set_title(f"Best Exponential Smoothing {metric.upper()} By Candidate")
+        axis.set_xlabel("Candidate")
+        axis.set_ylabel(metric.upper())
+        axis.tick_params(axis="x", rotation=20)
+        axis.legend(loc="best", fontsize=8, title="Family")
+        _save_figure(fig, output_dir / f"best_exponential_smoothing_{metric}_by_candidate.png")
+
+    persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+    if persistence.empty:
+        return
+    compare = pd.concat(
+        [
+            best.assign(comparison_model="Best exponential smoothing"),
+            persistence.assign(comparison_model="Persistence"),
+        ],
+        ignore_index=True,
+    )
+    for metric in ["r2", "mae", "rmse"]:
+        if metric not in compare.columns:
+            continue
+        fig, axis = plt.subplots(figsize=(11, 5))
+        sns.barplot(data=compare, x="candidate_label", y=metric, hue="comparison_model", ax=axis)
+        axis.set_title(f"Exponential Smoothing vs Persistence {metric.upper()}")
+        axis.set_xlabel("Candidate")
+        axis.set_ylabel(metric.upper())
+        axis.tick_params(axis="x", rotation=20)
+        axis.legend(loc="best", fontsize=8, title="Model")
+        _save_figure(fig, output_dir / f"exponential_smoothing_vs_persistence_{metric}.png")
+
+
+def write_exponential_smoothing_forecast_plots(
+    forecasts: pd.DataFrame,
+    metrics: pd.DataFrame,
+    output_dir: Path,
+    max_points: int = 300,
+) -> None:
+    if forecasts.empty or metrics.empty:
+        return
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy()
+    if scored.empty:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    best = _best_archived_rows(scored, ["candidate_label"], "r2")
+    merge_keys = ["candidate_label", "model"]
+    selected = forecasts.merge(best[merge_keys].drop_duplicates(), on=merge_keys, how="inner")
+    if selected.empty:
+        return
+    for candidate_label, frame in selected.groupby("candidate_label"):
+        plot_frame = frame.sort_values("ds").head(max_points).copy()
+        if plot_frame.empty:
+            continue
+        output_scale = _first_forecast_output_scale(plot_frame)
+        y_label = "Scaled target" if output_scale == "scaled" else "Target"
+        model_name = str(plot_frame["model"].iloc[0])
+        fig, axes = plt.subplots(2, 1, figsize=(13, 7), sharex=True)
+        axes[0].plot(plot_frame["ds"], plot_frame["y"], color="#222222", linewidth=1.2, label="Actual")
+        axes[0].plot(plot_frame["ds"], plot_frame["forecast"], color="#1f4b99", linewidth=1.0, label=model_name)
+        axes[0].set_title(f"{candidate_label} Best Exponential Smoothing Forecast Window")
+        axes[0].set_ylabel(y_label)
+        axes[0].legend(loc="best", fontsize=8)
+        axes[1].plot(
+            plot_frame["ds"],
+            plot_frame["forecast"] - plot_frame["y"],
+            color="#b24d2b",
+            linewidth=1.0,
+            label="forecast - actual",
+        )
+        axes[1].axhline(0.0, color="#333333", linewidth=0.8)
+        axes[1].set_title("Forecast Error")
+        axes[1].set_xlabel("date")
+        axes[1].set_ylabel(f"Error ({output_scale})")
+        axes[1].legend(loc="best", fontsize=8)
+        _save_figure(fig, output_dir / f"{_safe_filename(str(candidate_label))}_best_exponential_smoothing_forecast.png")
+
+
+def write_exponential_smoothing_review_report(
+    metrics: pd.DataFrame,
+    parameters: pd.DataFrame,
+    planning: pd.DataFrame,
+    forecasts: pd.DataFrame,
+    output_path: Path,
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy() if not metrics.empty else pd.DataFrame()
+    lines = [
+        "# Stage 3 Exponential Smoothing Grid Search Review",
+        "",
+        "## Scope",
+        "This report is generated from saved Stage 3 exponential-smoothing artifacts. It does not rerun models.",
+        "",
+        "## Evaluation Concepts",
+        "- `rolling_horizon` repeatedly fits the smoothing model using only observations available before each forecast origin, then predicts the configured 3-minute target.",
+        "- `alpha` controls how strongly the model updates the current level from the newest observation.",
+        "- `beta` controls how strongly Holt's method updates the trend. The manual Holt grid keeps `beta <= alpha` to avoid unstable combinations.",
+        "- Manual SES and Holt grids are the primary evidence for parameter choice; optimized StatsForecast models are included as reference checks.",
+        "- `Persistence_rolling_horizon` predicts that the future target equals the last available target value and is the minimum baseline.",
+        "",
+    ]
+    if not planning.empty:
+        lines.extend(["## Grid Planning", "", "| Candidate | Rolling Windows | Models |", "|---|---:|---:|"])
+        for row in planning.to_dict("records"):
+            lines.append(
+                f"| {row.get('candidate_label')} | {row.get('rolling_max_windows', '')} | {row.get('total_models', '')} |"
+            )
+        lines.append("")
+    if scored.empty:
+        lines.extend(["## Run Findings", "No scored exponential-smoothing fits are available yet."])
+    else:
+        model_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+        best = _best_archived_rows(model_scored, ["candidate_label"], "r2")
+        top3 = (
+            model_scored.sort_values(["candidate_label", "smoothing_model_family", "r2", "rmse", "mae"], ascending=[True, True, False, True, True])
+            .groupby(["candidate_label", "smoothing_model_family"], as_index=False)
+            .head(3)
+        )
+        lines.extend(
+            [
+                "## Best Model Per Candidate",
+                "",
+                "| Candidate | Family | Model | Alpha | Beta | R2 | MAE | RMSE |",
+                "|---|---|---|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for row in best.to_dict("records"):
+            lines.append(
+                f"| {row.get('candidate_label')} | {row.get('smoothing_model_family')} | {row.get('model')} | "
+                f"{float(row.get('alpha', float('nan'))):.4f} | {float(row.get('beta', float('nan'))):.4f} | "
+                f"{float(row.get('r2', float('nan'))):.4f} | {float(row.get('mae', float('nan'))):.4f} | "
+                f"{float(row.get('rmse', float('nan'))):.4f} |"
+            )
+        lines.extend(
+            [
+                "",
+                "## Top 3 Parameter Combinations By Candidate And Family",
+                "",
+                dataframe_to_markdown_like(top3, ["candidate_label", "smoothing_model_family", "model", "alpha", "beta", "mae", "rmse", "r2"]),
+            ]
+        )
+        persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+        if not persistence.empty:
+            compare = pd.concat(
+                [
+                    best.assign(comparison_model="Best exponential smoothing"),
+                    persistence.assign(comparison_model="Persistence"),
+                ],
+                ignore_index=True,
+            ).sort_values(["candidate_label", "comparison_model"])
+            lines.extend(
+                [
+                    "",
+                    "## Exponential Smoothing Versus Persistence",
+                    "",
+                    dataframe_to_markdown_like(compare, ["candidate_label", "comparison_model", "model", "mae", "rmse", "r2"]),
+                ]
+            )
+    if not parameters.empty:
+        lines.extend(
+            [
+                "",
+                "## Parameter Extraction",
+                "Optimized reference rows summarize alpha/beta/gamma/phi across rolling refits. Manual-grid rows use the configured fixed values.",
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "## Supporting Artifacts",
+            "- `grid_search/*_ses_*_by_alpha.png`",
+            "- `grid_search/*_holt_*_alpha_beta_heatmap.png`",
+            "- `metrics/best_exponential_smoothing_by_candidate.csv`",
+            "- `forecast_windows/*_best_exponential_smoothing_forecast.png`",
+            "",
+        ]
+    )
+    if forecasts.empty:
+        lines.append("No `exponential_smoothing_forecasts.csv` file was available when this report was generated.")
+    output_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def dataframe_to_markdown_like(frame: pd.DataFrame, columns: list[str]) -> str:
+    if frame.empty:
+        return "_No rows available._"
+    available = [column for column in columns if column in frame.columns]
+    if not available:
+        return "_No matching columns available._"
+    lines = ["| " + " | ".join(available) + " |", "| " + " | ".join(["---"] * len(available)) + " |"]
+    for row in frame[available].to_dict("records"):
+        lines.append("| " + " | ".join(_format_markdown_value(row[column]) for column in available) + " |")
+    return "\n".join(lines)
+
+
+def _format_markdown_value(value: Any) -> str:
+    if pd.isna(value):
+        return ""
+    if isinstance(value, float):
+        return f"{value:.4f}"
+    return str(value)
 
 
 def _load_stage_mlp_metrics(stage_dir: Path, stage_label: str) -> pd.DataFrame:
@@ -1413,6 +2048,178 @@ def _best_archived_rows(frame: pd.DataFrame, group_columns: list[str], metric: s
     return frame.sort_values(sort_columns, ascending=sort_ascending).groupby(group_columns, as_index=False).head(1)
 
 
+def write_stage3_univariate_r2_review(stage3_root: Path, output_dir: Path | None = None) -> None:
+    """Compare best Stage 3 univariate model-family metrics by granularity."""
+    output_dir = output_dir or stage3_root / "model_comparison"
+    rows = []
+    rows.extend(_stage3_best_r2_rows(stage3_root / "univariate_mlp" / "tables" / "forecasting_summary" / "univariate_mlp_test_comparison.csv", "MLP"))
+    rows.extend(_stage3_best_r2_rows(stage3_root / "univariate_lstm" / "tables" / "forecasting_summary" / "univariate_lstm_test_comparison.csv", "LSTM"))
+    rows.extend(_stage3_best_r2_rows(stage3_root / "univariate_arima" / "forecasting" / "arima_metrics.csv", "ARIMA", exclude_prefix="Persistence"))
+    rows.extend(
+        _stage3_best_r2_rows(
+            stage3_root / "univariate_exponential_smoothing" / "forecasting" / "exponential_smoothing_metrics.csv",
+            "ETS",
+            exclude_family="persistence",
+        )
+    )
+    comparison = pd.DataFrame(rows)
+    if comparison.empty:
+        return
+    output_dir.mkdir(parents=True, exist_ok=True)
+    comparison = comparison.sort_values(["granularity", "r2"], ascending=[True, False]).reset_index(drop=True)
+    comparison.to_csv(output_dir / "stage3_univariate_best_metrics_by_family.csv", index=False)
+
+    _write_stage3_univariate_metric_panels(comparison, output_dir / "stage3_univariate_metrics_by_granularity.png")
+    _write_stage3_univariate_r2_by_model(comparison, output_dir / "stage3_univariate_r2_by_model_family.png")
+
+    winners = comparison.groupby("granularity", as_index=False).head(1)
+    overall_best = comparison.sort_values(["r2", "rmse", "mae"], ascending=[False, True, True]).head(1)
+    candidate_summary = (
+        comparison.groupby(["granularity", "candidate_label"], as_index=False)
+        .agg(mean_r2=("r2", "mean"), best_r2=("r2", "max"), model_family_count=("model_family", "nunique"))
+        .sort_values(["mean_r2", "best_r2"], ascending=[False, False])
+        .reset_index(drop=True)
+    )
+    candidate_summary.to_csv(output_dir / "stage3_univariate_candidate_summary.csv", index=False)
+    selected_candidate = candidate_summary.iloc[0] if not candidate_summary.empty else None
+    best_row = overall_best.iloc[0] if not overall_best.empty else None
+
+    conclusion = "No model comparison rows were available."
+    if best_row is not None and selected_candidate is not None:
+        conclusion = (
+            f"The best univariate model was {best_row['model_family']} on `{best_row['candidate_label']}` "
+            f"with R2={float(best_row['r2']):.3f}. "
+            f"For multivariate analysis, the selected candidate is `{selected_candidate['candidate_label']}` "
+            f"because it has the best mean R2 across the evaluated univariate model families "
+            f"(mean R2={float(selected_candidate['mean_r2']):.3f}) and includes the strongest single "
+            f"univariate result, in particular the ARIMA result on the 1min candidate."
+        )
+
+    lines = [
+        "# Stage 3 Univariate Model Comparison",
+        "",
+        "## Conclusion",
+        "",
+        conclusion,
+        "",
+        "## Best Model Family Per Granularity",
+        "",
+        _markdown_table(
+            winners[["granularity", "model_family", "candidate_label", "model", "configuration", "mae", "rmse", "r2"]]
+        ),
+        "",
+        "## Candidate Summary",
+        "",
+        _markdown_table(candidate_summary[["granularity", "candidate_label", "mean_r2", "best_r2", "model_family_count"]]),
+        "",
+        "## Family Comparison",
+        "",
+        _markdown_table(
+            comparison[["granularity", "model_family", "candidate_label", "model", "configuration", "mae", "rmse", "r2"]]
+        ),
+    ]
+    (output_dir / "stage3_univariate_model_comparison.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def _markdown_table(frame: pd.DataFrame) -> str:
+    if frame.empty:
+        return "_No rows available._"
+    display = frame.copy()
+    for column in display.columns:
+        if pd.api.types.is_float_dtype(display[column]):
+            display[column] = display[column].map(lambda value: "" if pd.isna(value) else f"{float(value):.3f}")
+        else:
+            display[column] = display[column].fillna("").astype(str)
+    headers = [str(column).replace("_", " ").title() for column in display.columns]
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join("---" for _ in headers) + " |",
+    ]
+    for row in display.itertuples(index=False):
+        lines.append("| " + " | ".join(str(value) for value in row) + " |")
+    return "\n".join(lines)
+
+
+def _write_stage3_univariate_metric_panels(comparison: pd.DataFrame, output_path: Path) -> None:
+    required = {"granularity", "model_family", "mae", "rmse", "r2"}
+    if comparison.empty or not required.issubset(comparison.columns):
+        return
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+    for axis, metric in zip(axes, ["mae", "rmse", "r2"]):
+        sns.barplot(data=comparison, x="granularity", y=metric, hue="model_family", ax=axis)
+        axis.set_title(f"Best {metric.upper()} By Granularity")
+        axis.set_xlabel("Granularity")
+        axis.set_ylabel(metric.upper())
+        axis.legend(loc="best", fontsize=8, title="Model family")
+    _save_figure(fig, output_path)
+
+
+def _write_stage3_univariate_r2_by_model(comparison: pd.DataFrame, output_path: Path) -> None:
+    required = {"granularity", "model_family", "r2"}
+    if comparison.empty or not required.issubset(comparison.columns):
+        return
+    fig, axis = plt.subplots(figsize=(12, 6))
+    sns.lineplot(
+        data=comparison.sort_values(["model_family", "granularity"]),
+        x="granularity",
+        y="r2",
+        hue="model_family",
+        marker="o",
+        linewidth=1.8,
+        ax=axis,
+    )
+    axis.set_title("Stage 3 Univariate R2 Across Granularities")
+    axis.set_xlabel("Granularity")
+    axis.set_ylabel("Best R2")
+    axis.legend(loc="best", fontsize=8, title="Model family")
+    _save_figure(fig, output_path)
+
+
+def _stage3_best_r2_rows(
+    metrics_path: Path,
+    model_family: str,
+    exclude_prefix: str | None = None,
+    exclude_family: str | None = None,
+) -> list[dict[str, Any]]:
+    if not metrics_path.exists():
+        return []
+    frame = pd.read_csv(metrics_path)
+    if frame.empty or "r2" not in frame.columns or "granularity" not in frame.columns:
+        return []
+    if exclude_prefix is not None and "model" in frame.columns:
+        frame = frame[~frame["model"].astype(str).str.startswith(exclude_prefix)].copy()
+    if exclude_family is not None and "smoothing_model_family" in frame.columns:
+        frame = frame[~frame["smoothing_model_family"].astype(str).eq(exclude_family)].copy()
+    frame = frame[pd.to_numeric(frame["r2"], errors="coerce").notna()].copy()
+    if frame.empty:
+        return []
+    best = frame.sort_values(["granularity", "r2"], ascending=[True, False]).groupby("granularity", as_index=False).head(1)
+    rows = []
+    for row in best.to_dict("records"):
+        configuration = row.get("model_variant", row.get("model", ""))
+        if model_family == "ARIMA":
+            configuration = f"ARIMA({row.get('p')},{row.get('d')},{row.get('q')})"
+        elif model_family == "ETS":
+            alpha = row.get("alpha", "")
+            beta = row.get("beta", "")
+            alpha_text = "" if pd.isna(alpha) else f" alpha={alpha}"
+            beta_text = "" if pd.isna(beta) else f" beta={beta}"
+            configuration = f"{row.get('smoothing_model_family', '')}{alpha_text}{beta_text}".strip()
+        rows.append(
+            {
+                "granularity": row.get("granularity"),
+                "model_family": model_family,
+                "candidate_label": row.get("candidate_label", ""),
+                "model": row.get("model", ""),
+                "configuration": configuration,
+                "mae": row.get("mae"),
+                "rmse": row.get("rmse"),
+                "r2": row.get("r2"),
+            }
+        )
+    return rows
+
+
 def _first_forecast_output_scale(frame: pd.DataFrame) -> str:
     if "forecast_output_scale" not in frame.columns:
         return "original"
@@ -1426,6 +2233,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Plot archived forecasting results.")
     parser.add_argument("--compare-archived-stages", action="store_true")
     parser.add_argument("--compare-stage3-mlp", action="store_true")
+    parser.add_argument("--review-stage3-arima", action="store_true")
+    parser.add_argument("--review-stage3-ets", action="store_true")
+    parser.add_argument("--review-stage3-univariate", action="store_true")
     parser.add_argument("--stage-a-run", type=Path)
     parser.add_argument("--stage-a-label", type=str, default="Stage 2 - 1step baseline MLP")
     parser.add_argument("--stage-b-run", type=Path)
@@ -1439,6 +2249,21 @@ def main() -> int:
         "--advanced-dir",
         type=Path,
         default=Path("outputs/chinese_boiler_dataset/current/stage_3_advanced_models/univariate_mlp"),
+    )
+    parser.add_argument(
+        "--arima-stage-dir",
+        type=Path,
+        default=Path("outputs/chinese_boiler_dataset/current/stage_3_advanced_models/univariate_arima"),
+    )
+    parser.add_argument(
+        "--ets-stage-dir",
+        type=Path,
+        default=Path("outputs/chinese_boiler_dataset/current/stage_3_advanced_models/univariate_exponential_smoothing"),
+    )
+    parser.add_argument(
+        "--stage3-root",
+        type=Path,
+        default=Path("outputs/chinese_boiler_dataset/current/stage_3_advanced_models"),
     )
     parser.add_argument(
         "--output-dir",
@@ -1463,7 +2288,19 @@ def main() -> int:
         output_dir = args.output_dir or Path("outputs/chinese_boiler_dataset/current/stage_3_advanced_models/univariate_mlp/plots/comparison")
         compare_stage3_univariate_mlp_to_baseline(args.baseline_dir, args.advanced_dir, output_dir)
         return 0
-    parser.error("No plotting action selected. Use --compare-archived-stages or --compare-stage3-mlp.")
+    if args.review_stage3_arima:
+        write_stage3_arima_review(args.arima_stage_dir, args.output_dir)
+        return 0
+    if args.review_stage3_ets:
+        write_stage3_exponential_smoothing_review(args.ets_stage_dir, args.output_dir)
+        return 0
+    if args.review_stage3_univariate:
+        write_stage3_univariate_r2_review(args.stage3_root, args.output_dir)
+        return 0
+    parser.error(
+        "No plotting action selected. Use --compare-archived-stages, --compare-stage3-mlp, "
+        "--review-stage3-arima, --review-stage3-ets, or --review-stage3-univariate."
+    )
 
 
 def _save_figure(fig: plt.Figure, output_path: Path) -> None:

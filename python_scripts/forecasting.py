@@ -62,7 +62,8 @@ def run_forecasting_pipeline(
     reports_dir.mkdir(parents=True, exist_ok=True)
     plots_dir.mkdir(parents=True, exist_ok=True)
     derived_data_dir.mkdir(parents=True, exist_ok=True)
-    prune_forecasting_outputs(output_dir)
+    if not bool(forecasting_policy.get("preserve_existing_forecasting_outputs", False)):
+        prune_forecasting_outputs(output_dir)
 
     results = {}
     univariate_policy = forecasting_policy.get("univariate", {})

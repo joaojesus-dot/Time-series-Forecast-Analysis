@@ -1,0 +1,2 @@
+model_key,model_label,status,granularity_count,report_path
+univariate_exponential_smoothing,Univariate Exponential Smoothing,evaluated,3,models/univariate_exponential_smoothing.md

@@ -373,6 +373,16 @@ def build_forecasting_model_catalog(forecasting_results: dict[str, dict[str, pd.
                 "report_path": "models/univariate_arima.md",
             }
         )
+    if not univariate_results.get("exponential_smoothing_metrics", pd.DataFrame()).empty:
+        rows.append(
+            {
+                "model_key": "univariate_exponential_smoothing",
+                "model_label": "Univariate Exponential Smoothing",
+                "status": "evaluated",
+                "granularity_count": int(univariate_results["exponential_smoothing_metrics"]["granularity"].nunique()),
+                "report_path": "models/univariate_exponential_smoothing.md",
+            }
+        )
     if not univariate_results.get("mlp_test_comparison", pd.DataFrame()).empty:
         rows.append(
             {
@@ -381,6 +391,16 @@ def build_forecasting_model_catalog(forecasting_results: dict[str, dict[str, pd.
                 "status": "evaluated",
                 "granularity_count": int(univariate_results["mlp_test_comparison"]["granularity"].nunique()),
                 "report_path": "models/univariate_mlp_target_lags.md",
+            }
+        )
+    if not univariate_results.get("lstm_test_comparison", pd.DataFrame()).empty:
+        rows.append(
+            {
+                "model_key": "univariate_lstm",
+                "model_label": "Univariate LSTM",
+                "status": "evaluated",
+                "granularity_count": int(univariate_results["lstm_test_comparison"]["granularity"].nunique()),
+                "report_path": "models/univariate_lstm.md",
             }
         )
     return pd.DataFrame(rows)
@@ -404,7 +424,29 @@ def build_forecasting_comparison_frame(
                 "smape": row["smape"],
                 "bias": row["bias"],
                 "r2": row.get("r2"),
-                "configuration": f"ARIMA({row['p']},{row['d']},{row['q']})",
+                "configuration": (
+                    f"{row.get('evaluation_mode', 'direct_test_path')} | "
+                    f"ARIMA({row['p']},{row['d']},{row['q']})"
+                ),
+            }
+        )
+    for row in univariate_results.get("exponential_smoothing_metrics", pd.DataFrame()).to_dict("records"):
+        rows.append(
+            {
+                "model_key": "univariate_exponential_smoothing",
+                "model_label": "Univariate Exponential Smoothing",
+                "split": "test",
+                "granularity": row["granularity"],
+                "mae": row["mae"],
+                "rmse": row["rmse"],
+                "mape": row["mape"],
+                "smape": row["smape"],
+                "bias": row["bias"],
+                "r2": row.get("r2"),
+                "configuration": (
+                    f"{row.get('evaluation_mode', 'rolling_horizon')} | {row.get('smoothing_model_family', '')} | "
+                    f"alpha={row.get('alpha', '')} beta={row.get('beta', '')}"
+                ),
             }
         )
     for row in univariate_results.get("mlp_test_comparison", pd.DataFrame()).to_dict("records"):
@@ -423,6 +465,26 @@ def build_forecasting_comparison_frame(
                 "configuration": (
                     f"{row['transform_name']} | smooth={row['training_smoothing_window']} | "
                     f"lr={row['learning_rate_init']}"
+                ),
+            }
+        )
+    for row in univariate_results.get("lstm_test_comparison", pd.DataFrame()).to_dict("records"):
+        rows.append(
+            {
+                "model_key": "univariate_lstm",
+                "model_label": "Univariate LSTM",
+                "split": row["split"],
+                "granularity": row["granularity"],
+                "mae": row["mae"],
+                "rmse": row["rmse"],
+                "mape": row["mape"],
+                "smape": row["smape"],
+                "bias": row["bias"],
+                "r2": row.get("r2"),
+                "configuration": (
+                    f"{row['model_variant']} | "
+                    f"encoder_layers={row['encoder_n_layers']} | "
+                    f"hidden={row['encoder_hidden_size']} | lr={row['learning_rate_init']}"
                 ),
             }
         )
@@ -452,7 +514,25 @@ def collect_forecasting_model_specs(
                 "protocol": protocol,
                 "config": forecasting_policy.get("univariate", {}).get("arima", forecasting_policy.get("arima", {})),
                 "metrics": arima_metrics,
-                "sections": [],
+                "sections": build_arima_report_sections(arima_metrics, forecasting_policy),
+            }
+        )
+
+    exponential_smoothing_metrics = univariate_results.get("exponential_smoothing_metrics", pd.DataFrame())
+    if not exponential_smoothing_metrics.empty:
+        specs.append(
+            {
+                "model_key": "univariate_exponential_smoothing",
+                "model_label": "Univariate Exponential Smoothing",
+                "target_column": target_column,
+                "protocol": protocol,
+                "config": forecasting_policy.get("univariate", {}).get("exponential_smoothing", {}),
+                "metrics": exponential_smoothing_metrics,
+                "sections": build_exponential_smoothing_report_sections(
+                    exponential_smoothing_metrics,
+                    univariate_results.get("exponential_smoothing_top3_parameters", pd.DataFrame()),
+                    forecasting_policy,
+                ),
             }
         )
 
@@ -505,7 +585,376 @@ def collect_forecasting_model_specs(
                 ],
             }
         )
+
+    lstm_test_comparison = univariate_results.get("lstm_test_comparison", pd.DataFrame())
+    if not lstm_test_comparison.empty:
+        specs.append(
+            {
+                "model_key": "univariate_lstm",
+                "model_label": "Univariate LSTM",
+                "target_column": target_column,
+                "protocol": protocol,
+                "config": forecasting_policy.get("univariate", {}).get("lstm", {}),
+                "metrics": lstm_test_comparison,
+                "sections": build_lstm_report_sections(
+                    lstm_test_comparison,
+                    univariate_results.get("lstm_training_summary", pd.DataFrame()),
+                    univariate_results.get("mlp_test_comparison", pd.DataFrame()),
+                    univariate_results.get("arima_metrics", pd.DataFrame()),
+                    univariate_results.get("exponential_smoothing_metrics", pd.DataFrame()),
+                ),
+            }
+        )
     return specs
+
+
+def build_lstm_report_sections(
+    lstm_metrics: pd.DataFrame,
+    lstm_training_summary: pd.DataFrame,
+    mlp_metrics: pd.DataFrame,
+    arima_metrics: pd.DataFrame,
+    exponential_smoothing_metrics: pd.DataFrame,
+) -> list[dict[str, str]]:
+    """Build explanatory and findings sections for the LSTM model report."""
+    concept_lines = [
+        "- `h` is the forecast horizon in rows after converting the project 3-minute horizon to each granularity.",
+        "- `input_size` is the 3-minute lookback window in rows. The LSTM sees target history only, matching the univariate scope.",
+        "- `encoder_n_layers` is the recurrent depth under test. This stage compares one LSTM layer against two LSTM layers.",
+        "- `encoder_hidden_size` and `decoder_hidden_size` are matched to the candidate lookback length, keeping model width tied to available history.",
+        "- `decoder_layers` mirrors `encoder_n_layers` so encoder and decoder depth change together.",
+        "- `recurrent=false` makes the model produce the configured horizon directly, matching the operational 3-minute-ahead question.",
+        "- Learning rates and training-step caps reuse the Stage 3 MLP candidate-specific runtime policy to avoid adding a second hyperparameter search.",
+    ]
+    sections = [{"title": "LSTM Parameter Meaning", "body": "\n".join(concept_lines)}]
+    if lstm_metrics.empty or "r2" not in lstm_metrics.columns:
+        sections.append(
+            {
+                "title": "Run Findings",
+                "body": "No scored LSTM metrics are available yet. Rerun the official Stage 3 LSTM task to populate findings.",
+            }
+        )
+        return sections
+
+    scored = lstm_metrics[pd.to_numeric(lstm_metrics["r2"], errors="coerce").notna()].copy()
+    if scored.empty:
+        sections.append(
+            {
+                "title": "Run Findings",
+                "body": "The LSTM run completed without scored fits. Check warning columns before interpreting model quality.",
+            }
+        )
+        return sections
+
+    best_by_granularity = (
+        scored.sort_values(["granularity", "r2", "rmse", "mae"], ascending=[True, False, True, True])
+        .groupby("granularity", as_index=False)
+        .head(1)
+    )
+    depth_summary = summarize_metric_group(
+        scored,
+        ["encoder_n_layers", "decoder_layers"],
+        ["mae", "rmse", "r2"],
+    )
+    final_comparison = build_best_univariate_r2_comparison(
+        mlp_metrics=mlp_metrics,
+        lstm_metrics=scored,
+        arima_metrics=arima_metrics,
+        exponential_smoothing_metrics=exponential_smoothing_metrics,
+    )
+    finding_lines = [
+        "### Best LSTM Per Granularity",
+        "",
+        dataframe_to_markdown(
+            best_by_granularity,
+            [
+                "granularity",
+                "candidate_label",
+                "model_variant",
+                "encoder_n_layers",
+                "encoder_hidden_size",
+                "decoder_layers",
+                "decoder_hidden_size",
+                "learning_rate_init",
+                "training_seconds",
+                "mae",
+                "rmse",
+                "r2",
+            ],
+        ),
+        "",
+        "### One-Layer Versus Two-Layer Summary",
+        "",
+        dataframe_to_markdown(depth_summary, ["encoder_n_layers", "decoder_layers", "mean_mae", "mean_rmse", "mean_r2"]),
+    ]
+    if not final_comparison.empty:
+        finding_lines.extend(
+            [
+                "",
+                "### Best Univariate R2 Comparison",
+                "",
+                dataframe_to_markdown(
+                    final_comparison,
+                    ["granularity", "model_family", "model", "configuration", "r2"],
+                ),
+            ]
+        )
+    sections.append({"title": "Run Findings", "body": "\n".join(finding_lines)})
+    return sections
+
+
+def build_best_univariate_r2_comparison(
+    mlp_metrics: pd.DataFrame,
+    lstm_metrics: pd.DataFrame,
+    arima_metrics: pd.DataFrame,
+    exponential_smoothing_metrics: pd.DataFrame,
+) -> pd.DataFrame:
+    rows = []
+    rows.extend(best_r2_rows_for_family(mlp_metrics, "MLP", "model", "model_variant"))
+    rows.extend(best_r2_rows_for_family(lstm_metrics, "LSTM", "model", "model_variant"))
+    if not arima_metrics.empty:
+        arima = arima_metrics[~arima_metrics["model"].astype(str).str.startswith("Persistence")].copy()
+        rows.extend(best_r2_rows_for_family(arima, "ARIMA", "model", "model"))
+    if not exponential_smoothing_metrics.empty:
+        ets = exponential_smoothing_metrics.copy()
+        if "smoothing_model_family" in ets.columns:
+            ets = ets[~ets["smoothing_model_family"].astype(str).eq("persistence")].copy()
+        rows.extend(best_r2_rows_for_family(ets, "ETS", "model", "model"))
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+    return frame.sort_values(["granularity", "r2"], ascending=[True, False]).reset_index(drop=True)
+
+
+def best_r2_rows_for_family(
+    metrics: pd.DataFrame,
+    model_family: str,
+    model_column: str,
+    configuration_column: str,
+) -> list[dict[str, Any]]:
+    if metrics.empty or "r2" not in metrics.columns or "granularity" not in metrics.columns:
+        return []
+    scored = metrics[pd.to_numeric(metrics["r2"], errors="coerce").notna()].copy()
+    if scored.empty:
+        return []
+    best = (
+        scored.sort_values(["granularity", "r2"], ascending=[True, False])
+        .groupby("granularity", as_index=False)
+        .head(1)
+    )
+    rows = []
+    for row in best.to_dict("records"):
+        rows.append(
+            {
+                "granularity": row.get("granularity"),
+                "model_family": model_family,
+                "model": row.get(model_column, ""),
+                "configuration": row.get(configuration_column, ""),
+                "r2": row.get("r2"),
+            }
+        )
+    return rows
+
+
+def build_arima_report_sections(
+    arima_metrics: pd.DataFrame,
+    forecasting_policy: dict[str, Any],
+) -> list[dict[str, str]]:
+    """Build explanatory and findings sections for the ARIMA model report."""
+    arima_config = forecasting_policy.get("univariate", {}).get("arima", {})
+    concept_lines = [
+        "- `rolling_horizon` repeatedly refits ARIMA using only observations available before each forecast origin, then predicts the configured 3-minute horizon. This matches the operational question: given data available now, what is the temperature 3 minutes from now?",
+        "- `direct_test_path` was used only as a diagnostic contrast. It fits ARIMA once on the train split and forecasts the whole test period, which measured long-path simulation stability and showed severe drift on raw data, so it is not part of the final ARIMA grid.",
+        "- `Persistence_rolling_horizon` is a separate baseline for rolling mode. It predicts that the future value will be equal to the last available value. ARIMA must beat this baseline to show value beyond simple process inertia.",
+        "- Rolling windows are capped by granularity to keep repeated ARIMA refits feasible while covering the test period with evenly spaced forecast origins.",
+        "- The p/q grid uses `[1, 2, 3]` plus the local-minima lag signal per granularity; p and q are crossed independently. d is constrained so preprocessing differencing plus ARIMA differencing does not exceed the configured maximum effective differencing order.",
+    ]
+    if "rolling_max_windows_by_granularity" in arima_config:
+        concept_lines.append(
+            "- Rolling window caps: "
+            + ", ".join(
+                f"`{granularity}`={windows}"
+                for granularity, windows in arima_config["rolling_max_windows_by_granularity"].items()
+            )
+            + "."
+        )
+
+    sections = [
+        {
+            "title": "Evaluation Concepts",
+            "body": "\n".join(concept_lines),
+        }
+    ]
+    if arima_metrics.empty or "r2" not in arima_metrics.columns:
+        sections.append(
+            {
+                "title": "Run Findings",
+                "body": "No scored ARIMA metrics are available yet. Rerun the official Stage 3 ARIMA task to populate findings.",
+            }
+        )
+        return sections
+
+    scored = arima_metrics[pd.to_numeric(arima_metrics["r2"], errors="coerce").notna()].copy()
+    if scored.empty:
+        sections.append(
+            {
+                "title": "Run Findings",
+                "body": "The ARIMA run completed without scored fits. Check fit status and warning columns before interpreting model quality.",
+            }
+        )
+        return sections
+    if "evaluation_mode" not in scored.columns:
+        scored["evaluation_mode"] = "direct_test_path"
+
+    arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    best_by_mode = (
+        arima_scored.sort_values(["candidate_label", "evaluation_mode", "r2", "rmse", "mae"], ascending=[True, True, False, True, True])
+        .groupby(["candidate_label", "evaluation_mode"], as_index=False)
+        .head(1)
+    )
+    finding_lines = [
+        "### Best ARIMA Order Per Candidate And Mode",
+        "",
+        dataframe_to_markdown(
+            best_by_mode,
+            ["candidate_label", "evaluation_mode", "model", "p", "d", "q", "mae", "rmse", "r2", "rolling_windows"],
+        ),
+    ]
+
+    persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+    rolling_best = best_by_mode[best_by_mode["evaluation_mode"].eq("rolling_horizon")].copy()
+    if not persistence.empty and not rolling_best.empty:
+        comparison = pd.concat(
+            [
+                rolling_best.assign(comparison_model="Best rolling ARIMA"),
+                persistence.assign(comparison_model="Persistence"),
+            ],
+            ignore_index=True,
+        ).sort_values(["candidate_label", "comparison_model"])
+        finding_lines.extend(
+            [
+                "",
+                "### Rolling ARIMA Versus Persistence",
+                "",
+                dataframe_to_markdown(
+                    comparison,
+                    ["candidate_label", "comparison_model", "model", "mae", "rmse", "r2", "rolling_windows"],
+                ),
+            ]
+        )
+
+    if {"direct_test_path", "rolling_horizon"}.issubset(set(best_by_mode["evaluation_mode"])):
+        mode_summary = summarize_metric_group(best_by_mode, ["evaluation_mode"], ["mae", "rmse", "r2"])
+        finding_lines.extend(
+            [
+                "",
+                "### Direct Versus Rolling Summary",
+                "",
+                dataframe_to_markdown(mode_summary, ["evaluation_mode", "mean_mae", "mean_rmse", "mean_r2"]),
+            ]
+        )
+
+    sections.append({"title": "Run Findings", "body": "\n".join(finding_lines)})
+    return sections
+
+
+def build_exponential_smoothing_report_sections(
+    metrics: pd.DataFrame,
+    top3_parameters: pd.DataFrame,
+    forecasting_policy: dict[str, Any],
+) -> list[dict[str, str]]:
+    """Build explanatory and findings sections for the exponential-smoothing model report."""
+    smoothing_config = forecasting_policy.get("univariate", {}).get("exponential_smoothing", {})
+    concept_lines = [
+        "- Stage 3 exponential smoothing uses `rolling_horizon`: each forecast is made from data available at that forecast origin, then evaluated against the 3-minute target.",
+        "- `alpha` controls level adaptation. Higher alpha gives more weight to the newest observation.",
+        "- `beta` controls trend adaptation in Holt's method. The manual grid keeps `beta <= alpha` to avoid unstable trend updates.",
+        "- Manual SES/Holt grids provide defendable parameter evidence; StatsForecast optimized SES, Holt, and AutoETS are included as reference checks.",
+        "- `Persistence_rolling_horizon` is the minimum baseline and predicts the future target as the last available target value.",
+    ]
+    if "rolling_max_windows_by_granularity" in smoothing_config:
+        concept_lines.append(
+            "- Rolling window caps: "
+            + ", ".join(
+                f"`{granularity}`={windows}"
+                for granularity, windows in smoothing_config["rolling_max_windows_by_granularity"].items()
+            )
+            + "."
+        )
+    sections = [{"title": "Evaluation Concepts", "body": "\n".join(concept_lines)}]
+    if metrics.empty or "r2" not in metrics.columns:
+        sections.append(
+            {
+                "title": "Run Findings",
+                "body": "No scored exponential-smoothing metrics are available yet. Rerun the official Stage 3 ETS task to populate findings.",
+            }
+        )
+        return sections
+
+    scored = metrics[pd.to_numeric(metrics["r2"], errors="coerce").notna()].copy()
+    if scored.empty:
+        sections.append(
+            {
+                "title": "Run Findings",
+                "body": "The ETS run completed without scored fits. Check fit status and warning columns before interpreting model quality.",
+            }
+        )
+        return sections
+    model_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+    best = (
+        model_scored.sort_values(["candidate_label", "r2", "rmse", "mae"], ascending=[True, False, True, True])
+        .groupby("candidate_label", as_index=False)
+        .head(1)
+    )
+    finding_lines = [
+        "### Best Exponential Smoothing Model Per Candidate",
+        "",
+        dataframe_to_markdown(
+            best,
+            [
+                "candidate_label",
+                "smoothing_model_family",
+                "model",
+                "parameter_source",
+                "alpha",
+                "beta",
+                "mae",
+                "rmse",
+                "r2",
+                "rolling_windows",
+            ],
+        ),
+    ]
+    if not top3_parameters.empty:
+        finding_lines.extend(
+            [
+                "",
+                "### Top 3 Parameter Combinations",
+                "",
+                dataframe_to_markdown(
+                    top3_parameters,
+                    ["candidate_label", "smoothing_model_family", "model", "alpha", "beta", "mae", "rmse", "r2"],
+                ),
+            ]
+        )
+    persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+    if not persistence.empty:
+        comparison = pd.concat(
+            [
+                best.assign(comparison_model="Best exponential smoothing"),
+                persistence.assign(comparison_model="Persistence"),
+            ],
+            ignore_index=True,
+        ).sort_values(["candidate_label", "comparison_model"])
+        finding_lines.extend(
+            [
+                "",
+                "### Exponential Smoothing Versus Persistence",
+                "",
+                dataframe_to_markdown(comparison, ["candidate_label", "comparison_model", "model", "mae", "rmse", "r2"]),
+            ]
+        )
+    sections.append({"title": "Run Findings", "body": "\n".join(finding_lines)})
+    return sections
 
 
 def build_forecasting_overview_markdown(
@@ -739,7 +1188,46 @@ def build_model_report_markdown(spec: dict[str, Any]) -> str:
             "training_seconds",
         ]
     if "p" in metrics.columns:
-        metric_columns = ["granularity", "p", "d", "q", "mae", "rmse", "mape", "smape", "bias", "r2"]
+        metric_columns = [
+            "granularity",
+            "candidate_label",
+            "evaluation_mode",
+            "model",
+            "p",
+            "d",
+            "q",
+            "mae",
+            "rmse",
+            "mape",
+            "smape",
+            "bias",
+            "r2",
+            "rolling_windows",
+            "rolling_horizon_steps",
+            "forecast_output_scale",
+        ]
+    if "smoothing_model_family" in metrics.columns:
+        metric_columns = [
+            "granularity",
+            "candidate_label",
+            "evaluation_mode",
+            "smoothing_model_family",
+            "model",
+            "parameter_source",
+            "alpha",
+            "beta",
+            "gamma",
+            "phi",
+            "mae",
+            "rmse",
+            "mape",
+            "smape",
+            "bias",
+            "r2",
+            "rolling_windows",
+            "rolling_horizon_steps",
+            "forecast_output_scale",
+        ]
 
     lines = [
         f"# {spec['model_label']}",

@@ -34,9 +34,11 @@ Path: `stage_2_horizon_impact/`
 
 Path: `stage_3_advanced_models/`
 
-- `univariate_mlp/`: first runnable Stage 3 model family. It compares two-hidden-layer NeuralForecast MLP variants at the 3-minute horizon. Because the parent folder already names the model family, its reports, forecast CSVs, and plots live directly under `univariate_mlp/reports/`, `univariate_mlp/forecasting/`, and `univariate_mlp/plots/`.
-- `univariate_arima/`: future ARIMA workspace, blocked until model settings are reviewed.
-- `univariate_exponential_smoothing/`: future smoothing-model workspace, blocked until model settings are reviewed.
+- `univariate_mlp/`: first runnable Stage 3 model family. It compares two-hidden-layer NeuralForecast MLP variants at the 3-minute horizon. Because the parent folder already names the model family, its reports, forecast CSVs, and plots are written directly under `univariate_mlp/reports/`, `univariate_mlp/forecasting/`, and `univariate_mlp/plots/`.
+- `univariate_arima/`: official Stage 3 ARIMA family. It uses rolling 3-minute-ahead ARIMA forecasts on the selected preprocessing candidates, including a rolling persistence baseline. The stage preserves and resumes existing ARIMA CSV outputs because these runs are long and should not discard partial evidence.
+- `univariate_exponential_smoothing/`: official Stage 3 exponential-smoothing family. It uses rolling 3-minute-ahead SES/Holt alpha-beta grids plus optimized StatsForecast reference models and a rolling persistence baseline.
+- `univariate_lstm/`: final Stage 3 univariate family. It compares one-layer and two-layer NeuralForecast LSTM variants at the 3-minute horizon with encoder and decoder widths matched to each candidate lookback.
+- `model_comparison/`: final offline review folder created after all Stage 3 univariate model families have run; it compares best metrics per model family and granularity, then records the candidate selected for multivariate analysis.
 
 ## Legacy Follow-Up
 

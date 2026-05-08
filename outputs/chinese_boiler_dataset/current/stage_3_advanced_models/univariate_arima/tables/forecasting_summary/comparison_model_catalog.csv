@@ -1,0 +1,2 @@
+model_key,model_label,status,granularity_count,report_path
+univariate_arima,Univariate ARIMA,evaluated,3,models/univariate_arima.md

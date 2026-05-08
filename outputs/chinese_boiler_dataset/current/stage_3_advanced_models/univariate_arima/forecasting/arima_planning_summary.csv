@@ -1,0 +1,4 @@
+granularity,candidate_label,preprocessing_difference_order,local_minima_lag,configured_max_p_q_cap,resolved_max_p_q,use_local_minima_as_max_p_q
+raw,raw_d1_smooth_none,1,11,30,11,True
+30s,30s_d0_smooth_none,0,5,30,5,True
+1min,1min_d1_smooth_none,1,4,30,4,True
