@@ -1,5 +1,12 @@
 # Data Preparation Report
 
+## Stage 0 Decisions
+- Target scaling: train-only `standard` scaling.
+- Candidate granularities: raw, 30s, and 1min.
+- Candidate transforms: level, first difference, and second difference.
+- Candidate smoothing: none or train-only trailing rolling windows.
+- Stage 1 receives the preprocessing candidate space and decides empirically which candidate works best.
+
 ## Preparation Sequence
 - Missing-value repair.
 - Train-fitted target scaling.
@@ -18,22 +25,6 @@
 - Scaling is fitted on train only so test remains unseen during preprocessing.
 - A linear scaler is used so fitted forecasts can be converted back to the original target scale.
 
-## Scaling Diagnostics
-| Granularity | Scaling Method | Transform | Std | Min | Max | Skewness |
-|---|---|---|---|---|---|---|
-| raw | minmax | scaled_level | 0.163 | 0.000 | 1.224 | -0.232 |
-| raw | minmax | scaled_first_difference | 0.004 | -0.017 | 0.020 | 0.039 |
-| raw | standard | scaled_level | 0.995 | -3.295 | 4.191 | -0.232 |
-| raw | standard | scaled_first_difference | 0.025 | -0.106 | 0.121 | 0.039 |
-| 30s | minmax | scaled_level | 0.165 | 0.000 | 1.232 | -0.233 |
-| 30s | minmax | scaled_first_difference | 0.020 | -0.078 | 0.097 | 0.015 |
-| 30s | standard | scaled_level | 0.995 | -3.256 | 4.176 | -0.233 |
-| 30s | standard | scaled_first_difference | 0.119 | -0.473 | 0.583 | 0.015 |
-| 1min | minmax | scaled_level | 0.166 | 0.000 | 1.236 | -0.235 |
-| 1min | minmax | scaled_first_difference | 0.031 | -0.129 | 0.143 | -0.015 |
-| 1min | standard | scaled_level | 0.995 | -3.220 | 4.178 | -0.235 |
-| 1min | standard | scaled_first_difference | 0.188 | -0.772 | 0.855 | -0.015 |
-
 ## Scaling Recommendation
 - Recommended method for the next forecasting run: `standard`.
 - Train-fitted min-max scaling reaches a test maximum of `1.236`, so future values move outside the nominal `[0, 1]` range.
@@ -41,12 +32,15 @@
 - Differenced signals are much less compressed with standard scaling (mean first-difference std `0.111` vs `0.018` for min-max), so the MLP has a stronger learning signal after differencing.
 - Both methods are linear and preserve the same temporal shape and skewness; the choice is therefore about numerical conditioning, not changing the signal.
 
-## Aggregation Levels
-| Granularity | Rows | Start Date | End Date |
-|---|---|---|---|
-| raw | 86400 | 2022-03-27 14:28:54 | 2022-04-01 14:28:49 |
-| 30s | 14400 | 2022-03-27 14:29:24 | 2022-04-01 14:28:54 |
-| 1min | 7200 | 2022-03-27 14:29:54 | 2022-04-01 14:28:54 |
+## Candidate Space Sent To Stage 1
+- Base preprocessing candidates before MLP learning-rate expansion: `18`.
+- Calculation: `3` granularities x `3` target transforms x `2` smoothing choices.
+- Learning rate is a model hyperparameter, so it belongs to Stage 1 MLP screening rather than Stage 0 preprocessing.
+
+## Multivariate Feature Sets Prepared For Later Stages
+- Stages 1-3 are univariate and use target history only, so Candidate B/C exogenous variables are not part of those model inputs.
+- Stage 4 uses the final target candidate `1min_d1_smooth_none` and compares Candidate B against Candidate C.
+- Candidate C is the control-context extension: if it improves Stage 4 results, the evidence supports the predictive importance of desuperheating control-loop variables.
 
 ## Resampling Policy
 | Key | Value |
@@ -61,19 +55,10 @@
 | column_aggregations.TV_8329ZC.AV_0# | last |
 | column_aggregations.YJJWSLL.AV_0# | mean |
 
-## Smoothing Diagnostics
-| Granularity | Window | Window Steps | Std |
-|---|---|---|---|
-| raw | 15s | 3 | 10.680 |
-| raw | 30s | 6 | 10.673 |
-| raw | 1min | 12 | 10.655 |
-| raw | 2min | 24 | 10.608 |
-| raw | 3min | 36 | 10.556 |
-| 30s | 1min | 2 | 10.655 |
-| 30s | 2min | 4 | 10.608 |
-| 30s | 3min | 6 | 10.556 |
-| 1min | 2min | 2 | 10.608 |
-| 1min | 3min | 3 | 10.556 |
+## Smoothing Recommendation
+- Smoothing is kept as a candidate preprocessing option, not as a mandatory transformation.
+- Across the tested smoothing windows, the largest within-granularity target-standard-deviation change is about `0.123`.
+- That small change means smoothing should be judged by Stage 1 forecasting metrics, not assumed to improve the signal.
 
 ## Differencing Diagnostics
 | Granularity | Transform | Adf Pvalue | Kpss Pvalue | Stationary Recommended |
@@ -84,3 +69,7 @@
 | 30s | second_difference | 0.000 | 0.100 | True |
 | 1min | first_difference | 0.000 | 0.100 | True |
 | 1min | second_difference | 0.000 | 0.100 | True |
+
+## Supporting Tables
+- Full scaling, smoothing, stationarity, autocorrelation, and correlation diagnostics are stored under `tables/pre_forecasting_summary/`.
+- The markdown report keeps only the evidence needed to defend the preprocessing choices.

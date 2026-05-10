@@ -1,206 +1,26 @@
 # Model Comparison
 
-## Comparable Metrics
-| Split | Granularity | Mae Rank | Model Label | Mae | Rmse | Mape | Smape | Bias | R2 | Configuration |
-|---|---|---|---|---|---|---|---|---|---|---|
-| test | 1min | 1.000 | Univariate Exponential Smoothing | 0.302 | 0.377 | 97.853 | 63.560 | 0.003 | 0.823 | rolling_horizon / persistence / alpha=nan beta=nan |
-| test | 1min | 2.000 | Univariate Exponential Smoothing | 0.313 | 0.392 | 100.797 | 65.637 | -0.000589 | 0.808 | rolling_horizon / Holt / alpha=0.02265782575598502 beta=0.00010151544549626114 |
-| test | 1min | 3.000 | Univariate Exponential Smoothing | 0.313 | 0.392 | 100.621 | 65.672 | -0.001 | 0.808 | rolling_horizon / AutoETS / alpha=0.023279087791402517 beta=0.00010000532218724207 |
-| test | 1min | 4.000 | Univariate Exponential Smoothing | 0.328 | 0.416 | 106.551 | 65.587 | 0.012 | 0.784 | rolling_horizon / SES / alpha=0.060903141727229874 beta=nan |
-| test | 1min | 5.000 | Univariate Exponential Smoothing | 0.342 | 0.431 | 108.831 | 67.980 | 0.001 | 0.768 | rolling_horizon / SES / alpha=0.10000000000000002 beta=nan |
-| test | 1min | 6.000 | Univariate Exponential Smoothing | 0.356 | 0.453 | 110.722 | 68.784 | -0.0003155 | 0.744 | rolling_horizon / SES / alpha=0.20000000000000004 beta=nan |
-| test | 1min | 7.000 | Univariate Exponential Smoothing | 0.358 | 0.463 | 109.112 | 66.469 | 0.0008402 | 0.733 | rolling_horizon / SES / alpha=0.29999999999999993 beta=nan |
-| test | 1min | 8.000 | Univariate Exponential Smoothing | 0.362 | 0.470 | 110.889 | 66.735 | 0.005 | 0.724 | rolling_horizon / SES / alpha=0.4000000000000001 beta=nan |
-| test | 1min | 9.000 | Univariate Exponential Smoothing | 0.370 | 0.480 | 119.231 | 68.640 | 0.010 | 0.713 | rolling_horizon / SES / alpha=0.5 beta=nan |
-| test | 1min | 10.000 | Univariate Exponential Smoothing | 0.383 | 0.493 | 129.502 | 70.345 | 0.017 | 0.697 | rolling_horizon / SES / alpha=0.5999999999999999 beta=nan |
-| test | 1min | 11.000 | Univariate Exponential Smoothing | 0.384 | 0.478 | 124.178 | 73.985 | -0.001 | 0.715 | rolling_horizon / Holt / alpha=0.10000000000000002 beta=0.10000000000000002 |
-| test | 1min | 12.000 | Univariate Exponential Smoothing | 0.397 | 0.514 | 120.490 | 72.692 | -0.003 | 0.670 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.10000000000000002 |
-| test | 1min | 13.000 | Univariate Exponential Smoothing | 0.399 | 0.509 | 142.359 | 74.026 | 0.025 | 0.676 | rolling_horizon / SES / alpha=0.6999999999999998 beta=nan |
-| test | 1min | 14.000 | Univariate Exponential Smoothing | 0.399 | 0.521 | 117.183 | 70.597 | -0.003 | 0.661 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.10000000000000002 |
-| test | 1min | 15.000 | Univariate Exponential Smoothing | 0.406 | 0.526 | 122.202 | 71.094 | 0.002 | 0.655 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.10000000000000002 |
-| test | 1min | 16.000 | Univariate Exponential Smoothing | 0.415 | 0.535 | 133.518 | 73.706 | 0.009 | 0.643 | rolling_horizon / Holt / alpha=0.5 beta=0.10000000000000002 |
-| test | 1min | 17.000 | Univariate Exponential Smoothing | 0.417 | 0.531 | 155.448 | 75.689 | 0.032 | 0.649 | rolling_horizon / SES / alpha=0.8000000000000002 beta=nan |
-| test | 1min | 18.000 | Univariate Exponential Smoothing | 0.431 | 0.550 | 147.884 | 78.445 | 0.018 | 0.623 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.10000000000000002 |
-| test | 1min | 19.000 | Univariate Exponential Smoothing | 0.436 | 0.556 | 168.691 | 77.217 | 0.039 | 0.614 | rolling_horizon / SES / alpha=0.9000000000000002 beta=nan |
-| test | 1min | 20.000 | Univariate Exponential Smoothing | 0.437 | 0.574 | 124.776 | 72.757 | -0.007 | 0.588 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.20000000000000004 |
-| test | 1min | 21.000 | Univariate Exponential Smoothing | 0.439 | 0.568 | 126.759 | 74.310 | -0.007 | 0.597 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.20000000000000004 |
-| test | 1min | 22.000 | Univariate Exponential Smoothing | 0.449 | 0.570 | 163.025 | 80.852 | 0.028 | 0.594 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.10000000000000002 |
-| test | 1min | 23.000 | Univariate Exponential Smoothing | 0.449 | 0.572 | 136.785 | 77.659 | -0.0004545 | 0.591 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.20000000000000004 |
-| test | 1min | 24.000 | Univariate Exponential Smoothing | 0.458 | 0.584 | 150.852 | 80.122 | 0.010 | 0.574 | rolling_horizon / Holt / alpha=0.5 beta=0.20000000000000004 |
-| test | 1min | 25.000 | Univariate Exponential Smoothing | 0.470 | 0.597 | 178.979 | 82.481 | 0.038 | 0.555 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.10000000000000002 |
-| test | 1min | 26.000 | Univariate Exponential Smoothing | 0.472 | 0.603 | 166.215 | 81.955 | 0.022 | 0.545 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.20000000000000004 |
-| test | 1min | 27.000 | Univariate Exponential Smoothing | 0.482 | 0.608 | 140.665 | 79.924 | -0.010 | 0.538 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.29999999999999993 |
-| test | 1min | 28.000 | Univariate Exponential Smoothing | 0.490 | 0.618 | 153.060 | 81.953 | -0.001 | 0.523 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.29999999999999993 |
-| test | 1min | 29.000 | Univariate Exponential Smoothing | 0.493 | 0.634 | 166.273 | 83.830 | 0.013 | 0.498 | rolling_horizon / Holt / alpha=0.5 beta=0.29999999999999993 |
-| test | 1min | 30.000 | Univariate Exponential Smoothing | 0.494 | 0.630 | 195.354 | 83.963 | 0.047 | 0.505 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.10000000000000002 |
-| test | 1min | 31.000 | Univariate Exponential Smoothing | 0.495 | 0.630 | 184.166 | 84.877 | 0.035 | 0.504 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.20000000000000004 |
-| test | 1min | 32.000 | Univariate Exponential Smoothing | 0.513 | 0.658 | 183.384 | 85.073 | 0.029 | 0.459 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.29999999999999993 |
-| test | 1min | 33.000 | Univariate Exponential Smoothing | 0.520 | 0.664 | 164.881 | 85.588 | 0.0005908 | 0.450 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.4000000000000001 |
-| test | 1min | 34.000 | Univariate Exponential Smoothing | 0.524 | 0.664 | 203.466 | 88.330 | 0.048 | 0.449 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.20000000000000004 |
-| test | 1min | 35.000 | Univariate Exponential Smoothing | 0.529 | 0.683 | 179.137 | 84.756 | 0.019 | 0.417 | rolling_horizon / Holt / alpha=0.5 beta=0.4000000000000001 |
-| test | 1min | 36.000 | Univariate Exponential Smoothing | 0.545 | 0.692 | 204.017 | 88.143 | 0.046 | 0.402 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.29999999999999993 |
-| test | 1min | 37.000 | Univariate Exponential Smoothing | 0.554 | 0.707 | 223.188 | 91.439 | 0.059 | 0.377 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.20000000000000004 |
-| test | 1min | 38.000 | Univariate Exponential Smoothing | 0.563 | 0.714 | 202.698 | 88.110 | 0.040 | 0.363 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.4000000000000001 |
-| test | 1min | 39.000 | Univariate Exponential Smoothing | 0.571 | 0.731 | 196.847 | 89.338 | 0.028 | 0.333 | rolling_horizon / Holt / alpha=0.5 beta=0.5 |
-| test | 1min | 40.000 | Univariate Exponential Smoothing | 0.578 | 0.736 | 227.060 | 92.123 | 0.061 | 0.324 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.29999999999999993 |
-| test | 1min | 41.000 | Univariate Exponential Smoothing | 0.595 | 0.757 | 225.854 | 90.767 | 0.059 | 0.284 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.4000000000000001 |
-| test | 1min | 42.000 | Univariate Exponential Smoothing | 0.605 | 0.749 | 227.900 | 84.340 | 0.503 | 0.300 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.0 |
-| test | 1min | 43.000 | Univariate Exponential Smoothing | 0.608 | 0.771 | 222.644 | 91.586 | 0.052 | 0.258 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.5 |
-| test | 1min | 44.000 | Univariate Exponential Smoothing | 0.611 | 0.747 | 224.834 | 85.011 | 0.526 | 0.304 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.0 |
-| test | 1min | 45.000 | Univariate Exponential Smoothing | 0.616 | 0.789 | 250.647 | 96.641 | 0.073 | 0.222 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.29999999999999993 |
-| test | 1min | 46.000 | Univariate Exponential Smoothing | 0.629 | 0.755 | 230.412 | 87.796 | 0.558 | 0.288 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.0 |
-| test | 1min | 47.000 | Univariate Exponential Smoothing | 0.632 | 0.811 | 250.702 | 94.577 | 0.076 | 0.178 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.4000000000000001 |
-| test | 1min | 48.000 | Univariate Exponential Smoothing | 0.641 | 0.825 | 248.240 | 93.375 | 0.074 | 0.151 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.5 |
-| test | 1min | 49.000 | Univariate Exponential Smoothing | 0.646 | 0.830 | 241.841 | 94.045 | 0.065 | 0.140 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.5999999999999999 |
-| test | 1min | 50.000 | Univariate Exponential Smoothing | 0.662 | 0.779 | 240.472 | 90.698 | 0.603 | 0.243 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.0 |
-| test | 1min | 51.000 | Univariate Exponential Smoothing | 0.680 | 0.878 | 278.888 | 99.428 | 0.089 | 0.038 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.4000000000000001 |
-| test | 1min | 52.000 | Univariate Exponential Smoothing | 0.690 | 0.891 | 277.318 | 98.365 | 0.093 | 0.008 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.5 |
-| test | 1min | 53.000 | Univariate Exponential Smoothing | 0.691 | 0.896 | 271.946 | 98.003 | 0.090 | -0.001 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.5999999999999999 |
-| test | 1min | 54.000 | Univariate Exponential Smoothing | 0.715 | 0.824 | 256.609 | 96.255 | 0.670 | 0.153 | rolling_horizon / Holt / alpha=0.5 beta=0.0 |
-| test | 1min | 55.000 | Univariate Exponential Smoothing | 0.747 | 0.972 | 308.662 | 101.205 | 0.106 | -0.180 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.5 |
-| test | 1min | 56.000 | Univariate Exponential Smoothing | 0.748 | 0.970 | 296.767 | 101.980 | 0.107 | -0.174 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.6999999999999998 |
-| test | 1min | 57.000 | Univariate Exponential Smoothing | 0.753 | 0.975 | 304.536 | 100.565 | 0.110 | -0.187 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.5999999999999999 |
-| test | 1min | 58.000 | Univariate Exponential Smoothing | 0.800 | 0.905 | 283.523 | 100.504 | 0.774 | -0.023 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.0 |
-| test | 1min | 59.000 | Univariate Exponential Smoothing | 0.821 | 1.063 | 334.748 | 103.995 | 0.128 | -0.412 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.6999999999999998 |
-| test | 1min | 60.000 | Univariate Exponential Smoothing | 0.821 | 1.073 | 341.079 | 103.371 | 0.123 | -0.437 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.5999999999999999 |
-| test | 1min | 61.000 | Univariate Exponential Smoothing | 0.893 | 1.156 | 367.160 | 107.354 | 0.145 | -0.668 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.8000000000000002 |
-| test | 1min | 62.000 | Univariate Exponential Smoothing | 0.904 | 1.180 | 377.624 | 108.043 | 0.138 | -0.739 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.6999999999999998 |
-| test | 1min | 63.000 | Univariate Exponential Smoothing | 0.960 | 1.060 | 338.902 | 112.310 | 0.953 | -0.401 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.0 |
-| test | 1min | 64.000 | Univariate Exponential Smoothing | 0.994 | 1.295 | 416.898 | 112.485 | 0.151 | -1.093 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.8000000000000002 |
-| test | 1min | 65.000 | Univariate Exponential Smoothing | 1.087 | 1.417 | 457.472 | 115.586 | 0.162 | -1.508 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.9000000000000002 |
-| test | 1min | 66.000 | Univariate Exponential Smoothing | 1.318 | 1.394 | 463.300 | 124.604 | 1.318 | -1.426 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.0 |
-| test | 1min | 67.000 | Univariate Exponential Smoothing | 2.419 | 2.457 | 852.576 | 146.935 | 2.419 | -6.537 | rolling_horizon / Holt / alpha=0.10000000000000002 beta=0.0 |
-| test | 30s | 1.000 | Univariate Exponential Smoothing | 0.322 | 0.393 | 247.733 | 69.213 | -0.023 | 0.799 | rolling_horizon / persistence / alpha=nan beta=nan |
-| test | 30s | 2.000 | Univariate Exponential Smoothing | 0.322 | 0.393 | 247.641 | 69.200 | -0.023 | 0.799 | rolling_horizon / SES / alpha=0.9899948936115233 beta=nan |
-| test | 30s | 3.000 | Univariate Exponential Smoothing | 0.323 | 0.394 | 246.823 | 69.148 | -0.022 | 0.797 | rolling_horizon / SES / alpha=0.9000000000000002 beta=nan |
-| test | 30s | 4.000 | Univariate Exponential Smoothing | 0.324 | 0.397 | 245.766 | 69.147 | -0.021 | 0.795 | rolling_horizon / SES / alpha=0.8000000000000002 beta=nan |
-| test | 30s | 5.000 | Univariate Exponential Smoothing | 0.325 | 0.401 | 244.442 | 69.319 | -0.020 | 0.791 | rolling_horizon / SES / alpha=0.6999999999999998 beta=nan |
-| test | 30s | 6.000 | Univariate Exponential Smoothing | 0.328 | 0.406 | 242.682 | 68.914 | -0.018 | 0.785 | rolling_horizon / SES / alpha=0.5999999999999999 beta=nan |
-| test | 30s | 7.000 | Univariate Exponential Smoothing | 0.329 | 0.404 | 276.142 | 69.819 | -0.036 | 0.788 | rolling_horizon / AutoETS / alpha=0.9999000000000001 beta=0.2000599462906181 |
-| test | 30s | 7.000 | Univariate Exponential Smoothing | 0.329 | 0.404 | 276.142 | 69.819 | -0.036 | 0.788 | rolling_horizon / Holt / alpha=0.9999000000000001 beta=0.2000599462906181 |
-| test | 30s | 8.000 | Univariate Exponential Smoothing | 0.332 | 0.414 | 241.058 | 69.542 | -0.015 | 0.777 | rolling_horizon / SES / alpha=0.5 beta=nan |
-| test | 30s | 9.000 | Univariate Exponential Smoothing | 0.337 | 0.425 | 238.085 | 69.353 | -0.012 | 0.765 | rolling_horizon / SES / alpha=0.4000000000000001 beta=nan |
-| test | 30s | 10.000 | Univariate Exponential Smoothing | 0.344 | 0.441 | 233.639 | 70.243 | -0.008 | 0.747 | rolling_horizon / SES / alpha=0.29999999999999993 beta=nan |
-| test | 30s | 11.000 | Univariate Exponential Smoothing | 0.354 | 0.464 | 225.187 | 72.225 | -0.003 | 0.720 | rolling_horizon / SES / alpha=0.20000000000000004 beta=nan |
-| test | 30s | 12.000 | Univariate Exponential Smoothing | 0.370 | 0.470 | 309.843 | 72.963 | -0.039 | 0.712 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.10000000000000002 |
-| test | 30s | 13.000 | Univariate Exponential Smoothing | 0.372 | 0.473 | 309.704 | 73.403 | -0.038 | 0.708 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.10000000000000002 |
-| test | 30s | 14.000 | Univariate Exponential Smoothing | 0.375 | 0.478 | 309.685 | 73.104 | -0.037 | 0.703 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.10000000000000002 |
-| test | 30s | 15.000 | Univariate Exponential Smoothing | 0.380 | 0.484 | 309.708 | 74.136 | -0.034 | 0.695 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.10000000000000002 |
-| test | 30s | 16.000 | Univariate Exponential Smoothing | 0.383 | 0.498 | 225.278 | 74.052 | 0.003 | 0.677 | rolling_horizon / SES / alpha=0.10000000000000002 beta=nan |
-| test | 30s | 17.000 | Univariate Exponential Smoothing | 0.387 | 0.494 | 308.928 | 75.182 | -0.031 | 0.682 | rolling_horizon / Holt / alpha=0.5 beta=0.10000000000000002 |
-| test | 30s | 18.000 | Univariate Exponential Smoothing | 0.398 | 0.510 | 335.575 | 74.534 | -0.050 | 0.662 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.20000000000000004 |
-| test | 30s | 19.000 | Univariate Exponential Smoothing | 0.398 | 0.507 | 339.784 | 74.727 | -0.052 | 0.665 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.20000000000000004 |
-| test | 30s | 20.000 | Univariate Exponential Smoothing | 0.399 | 0.511 | 316.919 | 75.133 | -0.026 | 0.661 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.10000000000000002 |
-| test | 30s | 21.000 | Univariate Exponential Smoothing | 0.399 | 0.514 | 329.818 | 75.150 | -0.048 | 0.656 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.20000000000000004 |
-| test | 30s | 22.000 | Univariate Exponential Smoothing | 0.400 | 0.507 | 344.012 | 75.078 | -0.052 | 0.666 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.20000000000000004 |
-| test | 30s | 23.000 | Univariate Exponential Smoothing | 0.404 | 0.521 | 322.171 | 75.691 | -0.045 | 0.647 | rolling_horizon / Holt / alpha=0.5 beta=0.20000000000000004 |
-| test | 30s | 24.000 | Univariate Exponential Smoothing | 0.410 | 0.532 | 309.292 | 75.565 | -0.039 | 0.631 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.20000000000000004 |
-| test | 30s | 25.000 | Univariate Exponential Smoothing | 0.422 | 0.539 | 338.749 | 77.204 | -0.020 | 0.622 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.10000000000000002 |
-| test | 30s | 26.000 | Univariate Exponential Smoothing | 0.426 | 0.550 | 364.997 | 76.083 | -0.057 | 0.607 | rolling_horizon / Holt / alpha=0.5 beta=0.29999999999999993 |
-| test | 30s | 27.000 | Univariate Exponential Smoothing | 0.426 | 0.545 | 370.374 | 76.553 | -0.059 | 0.614 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.29999999999999993 |
-| test | 30s | 28.000 | Univariate Exponential Smoothing | 0.427 | 0.557 | 346.549 | 75.649 | -0.052 | 0.596 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.29999999999999993 |
-| test | 30s | 29.000 | Univariate Exponential Smoothing | 0.428 | 0.556 | 315.422 | 78.159 | -0.030 | 0.598 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.20000000000000004 |
-| test | 30s | 30.000 | Univariate Exponential Smoothing | 0.428 | 0.542 | 371.769 | 76.162 | -0.061 | 0.617 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.29999999999999993 |
-| test | 30s | 31.000 | Univariate Exponential Smoothing | 0.430 | 0.569 | 305.463 | 76.332 | -0.041 | 0.579 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.29999999999999993 |
-| test | 30s | 32.000 | Univariate Exponential Smoothing | 0.432 | 0.542 | 375.518 | 78.103 | -0.061 | 0.617 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.29999999999999993 |
-| test | 30s | 33.000 | Univariate Exponential Smoothing | 0.436 | 0.544 | 380.694 | 79.794 | -0.061 | 0.614 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.29999999999999993 |
-| test | 30s | 34.000 | Univariate Exponential Smoothing | 0.454 | 0.577 | 399.576 | 77.082 | -0.067 | 0.567 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.4000000000000001 |
-| test | 30s | 35.000 | Univariate Exponential Smoothing | 0.455 | 0.581 | 405.149 | 78.343 | -0.066 | 0.560 | rolling_horizon / Holt / alpha=0.5 beta=0.4000000000000001 |
-| test | 30s | 36.000 | Univariate Exponential Smoothing | 0.455 | 0.589 | 400.468 | 78.113 | -0.063 | 0.548 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.4000000000000001 |
-| test | 30s | 37.000 | Univariate Exponential Smoothing | 0.458 | 0.576 | 399.333 | 79.832 | -0.068 | 0.567 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.4000000000000001 |
-| test | 30s | 38.000 | Univariate Exponential Smoothing | 0.463 | 0.579 | 404.802 | 82.583 | -0.068 | 0.563 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.4000000000000001 |
-| test | 30s | 39.000 | Univariate Exponential Smoothing | 0.465 | 0.588 | 371.895 | 81.788 | -0.012 | 0.550 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.10000000000000002 |
-| test | 30s | 40.000 | Univariate Exponential Smoothing | 0.469 | 0.584 | 411.037 | 84.543 | -0.067 | 0.556 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.4000000000000001 |
-| test | 30s | 41.000 | Univariate Exponential Smoothing | 0.479 | 0.622 | 370.145 | 82.419 | -0.019 | 0.496 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.20000000000000004 |
-| test | 30s | 42.000 | Univariate Exponential Smoothing | 0.480 | 0.611 | 429.581 | 78.907 | -0.072 | 0.513 | rolling_horizon / Holt / alpha=0.5 beta=0.5 |
-| test | 30s | 43.000 | Univariate Exponential Smoothing | 0.480 | 0.608 | 416.917 | 81.355 | -0.072 | 0.519 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.5 |
-| test | 30s | 44.000 | Univariate Exponential Smoothing | 0.486 | 0.611 | 419.829 | 85.412 | -0.072 | 0.513 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.5 |
-| test | 30s | 45.000 | Univariate Exponential Smoothing | 0.493 | 0.618 | 427.437 | 87.233 | -0.072 | 0.503 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.5 |
-| test | 30s | 46.000 | Univariate Exponential Smoothing | 0.501 | 0.625 | 435.314 | 89.080 | -0.070 | 0.492 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.5 |
-| test | 30s | 47.000 | Univariate Exponential Smoothing | 0.507 | 0.640 | 428.479 | 86.216 | -0.075 | 0.467 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.5999999999999999 |
-| test | 30s | 48.000 | Univariate Exponential Smoothing | 0.510 | 0.659 | 366.679 | 86.314 | -0.004 | 0.435 | rolling_horizon / Holt / alpha=0.10000000000000002 beta=0.10000000000000002 |
-| test | 30s | 49.000 | Univariate Exponential Smoothing | 0.514 | 0.648 | 434.717 | 87.817 | -0.076 | 0.454 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.5999999999999999 |
-| test | 30s | 50.000 | Univariate Exponential Smoothing | 0.525 | 0.658 | 446.162 | 89.948 | -0.074 | 0.436 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.5999999999999999 |
-| test | 30s | 51.000 | Univariate Exponential Smoothing | 0.535 | 0.667 | 456.232 | 91.958 | -0.071 | 0.421 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.5999999999999999 |
-| test | 30s | 52.000 | Univariate Exponential Smoothing | 0.543 | 0.687 | 448.617 | 89.629 | -0.078 | 0.386 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.6999999999999998 |
-| test | 30s | 53.000 | Univariate Exponential Smoothing | 0.558 | 0.700 | 464.733 | 92.490 | -0.076 | 0.361 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.6999999999999998 |
-| test | 30s | 54.000 | Univariate Exponential Smoothing | 0.571 | 0.709 | 475.665 | 94.515 | -0.071 | 0.345 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.6999999999999998 |
-| test | 30s | 55.000 | Univariate Exponential Smoothing | 0.598 | 0.743 | 485.074 | 96.592 | -0.076 | 0.281 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.8000000000000002 |
-| test | 30s | 56.000 | Univariate Exponential Smoothing | 0.610 | 0.750 | 494.947 | 97.677 | -0.070 | 0.267 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.8000000000000002 |
-| test | 30s | 57.000 | Univariate Exponential Smoothing | 0.645 | 0.789 | 511.887 | 99.963 | -0.068 | 0.190 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.9000000000000002 |
-| test | 30s | 58.000 | Univariate Exponential Smoothing | 1.078 | 1.148 | 1047.948 | 119.728 | 1.078 | -0.716 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.0 |
-| test | 30s | 59.000 | Univariate Exponential Smoothing | 1.104 | 1.173 | 1065.665 | 120.720 | 1.104 | -0.792 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.0 |
-| test | 30s | 60.000 | Univariate Exponential Smoothing | 1.138 | 1.206 | 1088.625 | 121.910 | 1.138 | -0.894 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.0 |
-| test | 30s | 61.000 | Univariate Exponential Smoothing | 1.183 | 1.250 | 1119.586 | 123.419 | 1.183 | -1.035 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.0 |
-| test | 30s | 62.000 | Univariate Exponential Smoothing | 1.245 | 1.312 | 1163.723 | 125.413 | 1.245 | -1.241 | rolling_horizon / Holt / alpha=0.5 beta=0.0 |
-| test | 30s | 63.000 | Univariate Exponential Smoothing | 1.338 | 1.404 | 1231.946 | 128.375 | 1.338 | -1.566 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.0 |
-| test | 30s | 64.000 | Univariate Exponential Smoothing | 1.492 | 1.556 | 1351.092 | 132.132 | 1.492 | -2.151 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.0 |
-| test | 30s | 65.000 | Univariate Exponential Smoothing | 1.797 | 1.856 | 1603.044 | 137.950 | 1.797 | -3.485 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.0 |
-| test | 30s | 66.000 | Univariate Exponential Smoothing | 2.704 | 2.749 | 2389.172 | 149.846 | 2.704 | -8.841 | rolling_horizon / Holt / alpha=0.10000000000000002 beta=0.0 |
-| test | raw | 1.000 | Univariate Exponential Smoothing | 0.328 | 0.418 | 175.111 | 66.015 | 0.003 | 0.778 | rolling_horizon / persistence / alpha=nan beta=nan |
-| test | raw | 2.000 | Univariate Exponential Smoothing | 0.497 | 0.613 | 481.630 | 81.148 | 0.007 | 0.522 | rolling_horizon / SES / alpha=0.10000000000000002 beta=nan |
-| test | raw | 3.000 | Univariate Exponential Smoothing | 0.559 | 0.692 | 424.565 | 87.700 | 0.014 | 0.393 | rolling_horizon / SES / alpha=0.20000000000000004 beta=nan |
-| test | raw | 4.000 | Univariate Exponential Smoothing | 0.596 | 0.739 | 340.803 | 91.229 | 0.018 | 0.308 | rolling_horizon / SES / alpha=0.29999999999999993 beta=nan |
-| test | raw | 5.000 | Univariate Exponential Smoothing | 0.626 | 0.771 | 300.639 | 94.001 | 0.020 | 0.246 | rolling_horizon / SES / alpha=0.4000000000000001 beta=nan |
-| test | raw | 6.000 | Univariate Exponential Smoothing | 0.647 | 0.795 | 269.424 | 95.554 | 0.022 | 0.198 | rolling_horizon / SES / alpha=0.5 beta=nan |
-| test | raw | 7.000 | Univariate Exponential Smoothing | 0.663 | 0.815 | 319.729 | 96.109 | 0.023 | 0.157 | rolling_horizon / SES / alpha=0.5999999999999999 beta=nan |
-| test | raw | 8.000 | Univariate Exponential Smoothing | 0.678 | 0.832 | 382.751 | 97.872 | 0.024 | 0.121 | rolling_horizon / SES / alpha=0.6999999999999998 beta=nan |
-| test | raw | 9.000 | Univariate Exponential Smoothing | 0.690 | 0.848 | 438.164 | 98.607 | 0.024 | 0.087 | rolling_horizon / SES / alpha=0.8000000000000002 beta=nan |
-| test | raw | 10.000 | Univariate Exponential Smoothing | 0.701 | 0.863 | 486.190 | 99.214 | 0.024 | 0.055 | rolling_horizon / SES / alpha=0.9000000000000002 beta=nan |
-| test | raw | 11.000 | Univariate Exponential Smoothing | 0.711 | 0.876 | 523.411 | 99.923 | 0.023 | 0.026 | rolling_horizon / SES / alpha=0.9899941583562328 beta=nan |
-| test | raw | 12.000 | Univariate Exponential Smoothing | 0.713 | 0.877 | 527.153 | 99.981 | 0.023 | 0.023 | rolling_horizon / AutoETS / alpha=0.9999000000000001 beta=nan |
-| test | raw | 13.000 | Univariate Exponential Smoothing | 0.713 | 0.878 | 527.466 | 99.990 | 0.023 | 0.023 | rolling_horizon / Holt / alpha=0.9999000000000001 beta=0.00010000000000000006 |
-| test | raw | 14.000 | Univariate Exponential Smoothing | 1.111 | 1.387 | 1184.158 | 116.874 | 0.033 | -1.440 | rolling_horizon / Holt / alpha=0.10000000000000002 beta=0.10000000000000002 |
-| test | raw | 15.000 | Univariate Exponential Smoothing | 1.316 | 1.670 | 662.360 | 124.866 | 0.054 | -2.537 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.10000000000000002 |
-| test | raw | 16.000 | Univariate Exponential Smoothing | 1.443 | 1.823 | 1023.928 | 128.200 | 0.054 | -3.217 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.10000000000000002 |
-| test | raw | 17.000 | Univariate Exponential Smoothing | 1.520 | 1.926 | 1203.114 | 129.632 | 0.055 | -3.705 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.10000000000000002 |
-| test | raw | 18.000 | Univariate Exponential Smoothing | 1.576 | 2.000 | 1375.260 | 130.280 | 0.058 | -4.078 | rolling_horizon / Holt / alpha=0.5 beta=0.10000000000000002 |
-| test | raw | 19.000 | Univariate Exponential Smoothing | 1.627 | 2.059 | 1548.386 | 132.689 | 0.060 | -4.382 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.10000000000000002 |
-| test | raw | 20.000 | Univariate Exponential Smoothing | 1.672 | 2.108 | 1707.363 | 134.616 | 0.061 | -4.641 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.10000000000000002 |
-| test | raw | 21.000 | Univariate Exponential Smoothing | 1.713 | 2.151 | 1847.045 | 135.720 | 0.060 | -4.870 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.10000000000000002 |
-| test | raw | 22.000 | Univariate Exponential Smoothing | 1.748 | 2.189 | 1965.285 | 135.474 | 0.058 | -5.082 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.10000000000000002 |
-| test | raw | 23.000 | Univariate Exponential Smoothing | 2.090 | 2.625 | 2140.197 | 142.768 | 0.062 | -7.747 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.20000000000000004 |
-| test | raw | 24.000 | Univariate Exponential Smoothing | 2.254 | 2.854 | 2043.599 | 145.282 | 0.054 | -9.339 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.20000000000000004 |
-| test | raw | 25.000 | Univariate Exponential Smoothing | 2.367 | 3.000 | 2152.550 | 145.547 | 0.063 | -10.421 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.20000000000000004 |
-| test | raw | 26.000 | Univariate Exponential Smoothing | 2.444 | 3.098 | 2397.194 | 146.062 | 0.071 | -11.180 | rolling_horizon / Holt / alpha=0.5 beta=0.20000000000000004 |
-| test | raw | 27.000 | Univariate Exponential Smoothing | 2.499 | 3.173 | 2671.443 | 145.583 | 0.076 | -11.775 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.20000000000000004 |
-| test | raw | 28.000 | Univariate Exponential Smoothing | 2.556 | 3.234 | 2927.132 | 146.134 | 0.076 | -12.270 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.20000000000000004 |
-| test | raw | 29.000 | Univariate Exponential Smoothing | 2.609 | 3.285 | 3145.127 | 147.475 | 0.074 | -12.698 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.20000000000000004 |
-| test | raw | 30.000 | Univariate Exponential Smoothing | 2.659 | 3.333 | 3322.586 | 147.822 | 0.070 | -13.095 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.20000000000000004 |
-| test | raw | 31.000 | Univariate Exponential Smoothing | 2.988 | 3.785 | 2297.037 | 153.023 | 0.052 | -17.180 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.29999999999999993 |
-| test | raw | 32.000 | Univariate Exponential Smoothing | 3.085 | 3.936 | 2565.567 | 150.266 | 0.074 | -18.664 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.29999999999999993 |
-| test | raw | 33.000 | Univariate Exponential Smoothing | 3.178 | 4.036 | 3070.216 | 152.494 | 0.088 | -19.671 | rolling_horizon / Holt / alpha=0.5 beta=0.29999999999999993 |
-| test | raw | 34.000 | Univariate Exponential Smoothing | 3.257 | 4.115 | 3545.579 | 153.958 | 0.093 | -20.488 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.29999999999999993 |
-| test | raw | 35.000 | Univariate Exponential Smoothing | 3.327 | 4.178 | 3917.505 | 155.263 | 0.091 | -21.157 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.29999999999999993 |
-| test | raw | 36.000 | Univariate Exponential Smoothing | 3.376 | 4.232 | 4197.530 | 154.903 | 0.085 | -21.725 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.29999999999999993 |
-| test | raw | 37.000 | Univariate Exponential Smoothing | 3.424 | 4.282 | 4417.639 | 154.126 | 0.077 | -22.266 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.29999999999999993 |
-| test | raw | 38.000 | Univariate Exponential Smoothing | 3.729 | 4.742 | 3031.702 | 156.817 | 0.097 | -27.533 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.4000000000000001 |
-| test | raw | 39.000 | Univariate Exponential Smoothing | 3.841 | 4.844 | 3878.407 | 158.200 | 0.111 | -28.778 | rolling_horizon / Holt / alpha=0.5 beta=0.4000000000000001 |
-| test | raw | 40.000 | Univariate Exponential Smoothing | 3.927 | 4.927 | 4500.974 | 160.116 | 0.112 | -29.804 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.4000000000000001 |
-| test | raw | 41.000 | Univariate Exponential Smoothing | 3.980 | 4.988 | 4927.925 | 158.848 | 0.105 | -30.572 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.4000000000000001 |
-| test | raw | 42.000 | Univariate Exponential Smoothing | 4.025 | 5.038 | 5232.513 | 158.015 | 0.092 | -31.206 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.4000000000000001 |
-| test | raw | 43.000 | Univariate Exponential Smoothing | 4.061 | 5.089 | 5447.256 | 157.182 | 0.078 | -31.871 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.4000000000000001 |
-| test | raw | 44.000 | Univariate Exponential Smoothing | 4.438 | 5.565 | 4882.689 | 162.625 | 0.134 | -38.309 | rolling_horizon / Holt / alpha=0.5 beta=0.5 |
-| test | raw | 45.000 | Univariate Exponential Smoothing | 4.523 | 5.645 | 5530.167 | 163.093 | 0.128 | -39.447 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.5 |
-| test | raw | 46.000 | Univariate Exponential Smoothing | 4.570 | 5.696 | 5923.658 | 162.843 | 0.111 | -40.170 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.5 |
-| test | raw | 47.000 | Univariate Exponential Smoothing | 4.589 | 5.739 | 6191.463 | 160.982 | 0.091 | -40.798 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.5 |
-| test | raw | 48.000 | Univariate Exponential Smoothing | 4.618 | 5.795 | 6377.485 | 162.155 | 0.070 | -41.614 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.5 |
-| test | raw | 49.000 | Univariate Exponential Smoothing | 5.055 | 6.287 | 6495.089 | 165.070 | 0.137 | -49.164 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.5999999999999999 |
-| test | raw | 50.000 | Univariate Exponential Smoothing | 5.070 | 6.320 | 6804.570 | 164.470 | 0.109 | -49.687 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.5999999999999999 |
-| test | raw | 51.000 | Univariate Exponential Smoothing | 5.071 | 6.358 | 7032.780 | 164.241 | 0.081 | -50.306 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.5999999999999999 |
-| test | raw | 52.000 | Univariate Exponential Smoothing | 5.100 | 6.426 | 7180.763 | 163.319 | 0.055 | -51.397 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.5999999999999999 |
-| test | raw | 53.000 | Univariate Exponential Smoothing | 5.492 | 6.914 | 7747.753 | 165.235 | 0.062 | -59.675 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.6999999999999998 |
-| test | raw | 54.000 | Univariate Exponential Smoothing | 5.493 | 6.873 | 7538.120 | 166.495 | 0.098 | -58.958 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.6999999999999998 |
-| test | raw | 55.000 | Univariate Exponential Smoothing | 5.532 | 7.005 | 7862.291 | 164.031 | 0.034 | -61.273 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.6999999999999998 |
-| test | raw | 56.000 | Univariate Exponential Smoothing | 5.874 | 7.425 | 8372.875 | 166.532 | 0.038 | -68.970 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.8000000000000002 |
-| test | raw | 57.000 | Univariate Exponential Smoothing | 5.944 | 7.553 | 8445.008 | 165.600 | 0.008 | -71.398 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.8000000000000002 |
-| test | raw | 58.000 | Univariate Exponential Smoothing | 6.350 | 8.087 | 8938.708 | 167.975 | -0.018 | -81.999 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.9000000000000002 |
-| test | raw | 59.000 | Univariate Exponential Smoothing | 7.464 | 7.514 | 6151.129 | 192.481 | -7.464 | -70.655 | rolling_horizon / Holt / alpha=0.9000000000000002 beta=0.0 |
-| test | raw | 60.000 | Univariate Exponential Smoothing | 7.520 | 7.568 | 6242.479 | 192.533 | -7.520 | -71.683 | rolling_horizon / Holt / alpha=0.8000000000000002 beta=0.0 |
-| test | raw | 61.000 | Univariate Exponential Smoothing | 7.592 | 7.638 | 6354.120 | 192.598 | -7.592 | -73.031 | rolling_horizon / Holt / alpha=0.6999999999999998 beta=0.0 |
-| test | raw | 62.000 | Univariate Exponential Smoothing | 7.689 | 7.732 | 6492.747 | 192.682 | -7.689 | -74.866 | rolling_horizon / Holt / alpha=0.5999999999999999 beta=0.0 |
-| test | raw | 63.000 | Univariate Exponential Smoothing | 7.824 | 7.864 | 6670.391 | 192.794 | -7.824 | -77.488 | rolling_horizon / Holt / alpha=0.5 beta=0.0 |
-| test | raw | 64.000 | Univariate Exponential Smoothing | 8.027 | 8.064 | 6911.805 | 192.953 | -8.027 | -81.522 | rolling_horizon / Holt / alpha=0.4000000000000001 beta=0.0 |
-| test | raw | 65.000 | Univariate Exponential Smoothing | 8.364 | 8.397 | 7278.002 | 193.198 | -8.364 | -88.484 | rolling_horizon / Holt / alpha=0.29999999999999993 beta=0.0 |
-| test | raw | 66.000 | Univariate Exponential Smoothing | 9.039 | 9.065 | 7952.842 | 193.635 | -9.039 | -103.286 | rolling_horizon / Holt / alpha=0.20000000000000004 beta=0.0 |
-| test | raw | 67.000 | Univariate Exponential Smoothing | 11.057 | 11.074 | 9769.540 | 194.654 | -11.057 | -154.639 | rolling_horizon / Holt / alpha=0.10000000000000002 beta=0.0 |
+## Purpose
+- This report summarizes the scored forecasting runs for the active stage.
+- Model selection is based on R2, with RMSE and MAE used as secondary checks.
+- MAPE and SMAPE are omitted from the narrative because the active target is scaled/differenced.
+- Metrics are ranked within each granularity and should be interpreted with the active run horizon.
+
+## Top Five Runs Per Granularity
+| Split | Granularity | R2 Rank | Model Label | Mae | Rmse | Bias | R2 | Runtime Seconds | Configuration |
+|---|---|---|---|---|---|---|---|---|---|
+| test | 1min | 1.000 | Univariate Exponential Smoothing | 0.302 | 0.377 | 0.003 | 0.823 | 0.000 | rolling_horizon / persistence / alpha=nan beta=nan |
+| test | 1min | 2.000 | Univariate Exponential Smoothing | 0.313 | 0.392 | -0.001 | 0.808 | 162.584 | rolling_horizon / AutoETS / alpha=0.0232790877914025 beta=0.0001000053221872 |
+| test | 1min | 3.000 | Univariate Exponential Smoothing | 0.313 | 0.392 | -0.000589 | 0.808 | 147.200 | rolling_horizon / Holt / alpha=0.022657825755985 beta=0.0001015154454962 |
+| test | 1min | 4.000 | Univariate Exponential Smoothing | 0.328 | 0.416 | 0.012 | 0.784 | 30.953 | rolling_horizon / SES / alpha=0.0609031417272298 beta=nan |
+| test | 1min | 5.000 | Univariate Exponential Smoothing | 0.342 | 0.431 | 0.001 | 0.768 | 4.379 | rolling_horizon / SES / alpha=0.1 beta=nan |
+| test | 30s | 1.000 | Univariate Exponential Smoothing | 0.322 | 0.393 | -0.023 | 0.799 | 0.000 | rolling_horizon / persistence / alpha=nan beta=nan |
+| test | 30s | 2.000 | Univariate Exponential Smoothing | 0.322 | 0.393 | -0.023 | 0.799 | 87.872 | rolling_horizon / SES / alpha=0.9899948936115232 beta=nan |
+| test | 30s | 3.000 | Univariate Exponential Smoothing | 0.323 | 0.394 | -0.022 | 0.797 | 10.055 | rolling_horizon / SES / alpha=0.9000000000000002 beta=nan |
+| test | 30s | 4.000 | Univariate Exponential Smoothing | 0.324 | 0.397 | -0.021 | 0.795 | 9.965 | rolling_horizon / SES / alpha=0.8000000000000002 beta=nan |
+| test | 30s | 5.000 | Univariate Exponential Smoothing | 0.325 | 0.401 | -0.020 | 0.791 | 14.618 | rolling_horizon / SES / alpha=0.6999999999999998 beta=nan |
+| test | raw | 1.000 | Univariate Exponential Smoothing | 0.328 | 0.418 | 0.003 | 0.778 | 0.000 | rolling_horizon / persistence / alpha=nan beta=nan |
+| test | raw | 2.000 | Univariate Exponential Smoothing | 0.497 | 0.613 | 0.007 | 0.522 | 112.894 | rolling_horizon / SES / alpha=0.1 beta=nan |
+| test | raw | 3.000 | Univariate Exponential Smoothing | 0.559 | 0.692 | 0.014 | 0.393 | 112.838 | rolling_horizon / SES / alpha=0.2 beta=nan |
+| test | raw | 4.000 | Univariate Exponential Smoothing | 0.596 | 0.739 | 0.018 | 0.308 | 113.058 | rolling_horizon / SES / alpha=0.2999999999999999 beta=nan |
+| test | raw | 5.000 | Univariate Exponential Smoothing | 0.626 | 0.771 | 0.020 | 0.246 | 113.580 | rolling_horizon / SES / alpha=0.4000000000000001 beta=nan |

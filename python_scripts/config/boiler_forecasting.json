@@ -256,6 +256,130 @@
           }
         ]
       }
+    },
+    "stage_4_multivariate_lstm_3min": {
+      "description": "Stage 4 multivariate LSTM: historical-exogenous NeuralForecast LSTM on the final 1min candidate, comparing subset_B and subset_C inputs.",
+      "runnable": true,
+      "forecast_horizon": "3min",
+      "selection_mode": "stage_4_multivariate_lstm_3min",
+      "use_selected_candidate_combinations": true,
+      "candidate_selection": "stage_4_multivariate_candidate",
+      "run_tracking_tag": "stage-4-multivariate-lstm-3min",
+      "univariate_settings": {
+        "enabled": false
+      },
+      "multivariate_settings": {
+        "enabled": true,
+        "model_family": "lstm",
+        "target_granularities": ["1min"],
+        "feature_sets": ["subset_B", "subset_C"],
+        "exogenous_timing": "historical",
+        "standardize_exogenous": true,
+        "baseline": {
+          "model_family": "ARIMA",
+          "candidate_label": "1min_d1_smooth_none",
+          "model": "ARIMA_p4_d0_q4",
+          "r2": 0.846
+        },
+        "lstm": {
+          "enabled": true,
+          "engine": "neuralforecast",
+          "learning_rate_grid": [0.01, 0.001],
+          "use_selected_learning_rates": false,
+          "hidden_size_strategy": "match_lookback",
+          "decoder_hidden_size_strategy": "match_encoder",
+          "recurrent": false,
+          "encoder_dropout": 0.0,
+          "exclude_insample_y": false,
+          "scaler_type": "identity",
+          "batch_size": 1,
+          "windows_batch_size": 4096,
+          "inference_windows_batch_size": -1,
+          "dataloader_num_workers": 0,
+          "dataloader_pin_memory": true,
+          "accelerator": "gpu",
+          "devices": 1,
+          "random_state": 42,
+          "candidate_settings": {
+            "1min_d1_smooth_none": {
+              "learning_rate_grid": [0.01, 0.001],
+              "min_steps": 5000,
+              "max_steps": 5000
+            }
+          },
+          "model_variants": [
+            {
+              "name": "neuralforecast_multivariate_lstm_1_layer_dropout_0p0",
+              "engine": "neuralforecast",
+              "encoder_n_layers": 1,
+              "decoder_layers": 1,
+              "encoder_dropout": 0.0
+            },
+            {
+              "name": "neuralforecast_multivariate_lstm_1_layer_dropout_0p1",
+              "engine": "neuralforecast",
+              "encoder_n_layers": 1,
+              "decoder_layers": 1,
+              "encoder_dropout": 0.1
+            },
+            {
+              "name": "neuralforecast_multivariate_lstm_1_layer_dropout_0p2",
+              "engine": "neuralforecast",
+              "encoder_n_layers": 1,
+              "decoder_layers": 1,
+              "encoder_dropout": 0.2
+            }
+          ]
+        }
+      }
+    },
+    "stage_4_arimax_3min": {
+      "description": "Stage 4 ARIMAX: historical-exogenous rolling ARIMAX on the final 1min candidate, comparing subset_B and subset_C inputs.",
+      "runnable": true,
+      "forecast_horizon": "3min",
+      "selection_mode": "stage_4_arimax_3min",
+      "use_selected_candidate_combinations": true,
+      "candidate_selection": "stage_4_multivariate_candidate",
+      "run_tracking_tag": "stage-4-arimax-3min",
+      "preserve_existing_forecasting_outputs": true,
+      "univariate_settings": {
+        "enabled": false
+      },
+      "multivariate_settings": {
+        "enabled": true,
+        "model_family": "arimax",
+        "target_granularities": ["1min"],
+        "feature_sets": ["subset_B", "subset_C"],
+        "exogenous_timing": "historical_shifted",
+        "standardize_exogenous": true,
+        "resume_existing_outputs": true,
+        "include_persistence_baseline": true,
+        "rolling_max_windows": 120,
+        "baseline": {
+          "model_family": "ARIMA",
+          "candidate_label": "1min_d1_smooth_none",
+          "model": "ARIMA_p4_d0_q4",
+          "r2": 0.846
+        },
+        "arimax": {
+          "enabled": true,
+          "season_length": 1,
+          "seasonal_order": [0, 0, 0],
+          "method": "CSS-ML",
+          "grids_by_feature_set": {
+            "subset_B": {
+              "p_values": [2, 3, 4, 5],
+              "d_values": [0],
+              "q_values": [1, 2, 3, 4]
+            },
+            "subset_C": {
+              "p_values": [1, 2, 3, 4],
+              "d_values": [0],
+              "q_values": [0, 1, 2]
+            }
+          }
+        }
+      }
     }
   },
   "candidate_selections": {
@@ -280,6 +404,15 @@
         "transform_name": "first_difference",
         "training_smoothing_window": "none",
         "role": "best_project_horizon_1min_candidate"
+      }
+    ],
+    "stage_4_multivariate_candidate": [
+      {
+        "granularity": "1min",
+        "difference_order": 1,
+        "transform_name": "first_difference",
+        "training_smoothing_window": "none",
+        "role": "final_univariate_candidate_for_multivariate_stage"
       }
     ],
     "stage_3_candidate_pool_pending_review": [
@@ -350,6 +483,7 @@
   },
   "candidate_selection_notes": {
     "candidate_per_granularity": "Reviewed top-three candidate list used for Stage 2 horizon-impact baselines. It contains one selected preprocessing candidate per granularity: raw d1 no smoothing, 30s d0 no smoothing as the simpler near-tie candidate, and 1min d1 no smoothing as the Stage 1 winner.",
+    "stage_4_multivariate_candidate": "Final univariate review selected 1min_d1_smooth_none for Stage 4 because it had the strongest cross-family evidence and the best single univariate model result.",
     "stage_3_candidate_pool_pending_review": "Pending-review top-tier candidate pool carried forward from earlier exploratory model work. Before Stage 3 is enabled, this list must be re-analysed against the final 3-minute objective and either reduced, confirmed, or replaced."
   },
   "experimental_protocol": {
@@ -463,9 +597,27 @@
   },
   "multivariate": {
     "enabled": false,
-    "target_granularities": ["30s", "1min"],
-    "feature_set": "candidate_b_non_target",
+    "model_family": "arimax",
+    "target_granularities": ["1min"],
+    "feature_sets": ["subset_B"],
+    "exogenous_timing": "historical",
     "standardize_exogenous": true,
-    "max_train_rows": 12000
+    "max_train_rows": 12000,
+    "lstm": {
+      "enabled": false,
+      "engine": "neuralforecast",
+      "learning_rate_grid": [0.01],
+      "min_steps": 5000,
+      "max_steps": 5000,
+      "batch_size": 1,
+      "windows_batch_size": 4096,
+      "inference_windows_batch_size": -1,
+      "dataloader_num_workers": 0,
+      "dataloader_pin_memory": true,
+      "accelerator": "gpu",
+      "devices": 1,
+      "random_state": 42,
+      "model_variants": []
+    }
   }
 }

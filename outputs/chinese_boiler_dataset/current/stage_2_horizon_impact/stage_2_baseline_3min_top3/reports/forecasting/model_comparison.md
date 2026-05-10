@@ -1,8 +1,14 @@
 # Model Comparison
 
-## Comparable Metrics
-| Split | Granularity | Mae Rank | Model Label | Mae | Rmse | Mape | Smape | Bias | R2 | Configuration |
-|---|---|---|---|---|---|---|---|---|---|---|
-| test | 1min | 1.000 | Univariate MLP Target Lags | 0.303 | 0.384 | 287.657 | 62.908 | 0.003 | 0.810 | first_difference / smooth=none / lr=0.0001 |
-| test | 30s | 1.000 | Univariate MLP Target Lags | 0.311 | 0.393 | 146.659 | 66.945 | -0.040 | 0.802 | level / smooth=none / lr=0.0001 |
-| test | raw | 1.000 | Univariate MLP Target Lags | 0.310 | 0.392 | 214.262 | 64.629 | -0.005 | 0.803 | first_difference / smooth=none / lr=0.0001 |
+## Purpose
+- This report summarizes the scored forecasting runs for the active stage.
+- Model selection is based on R2, with RMSE and MAE used as secondary checks.
+- MAPE and SMAPE are omitted from the narrative because the active target is scaled/differenced.
+- Metrics are ranked within each granularity and should be interpreted with the active run horizon.
+
+## Top Five Runs Per Granularity
+| Split | Granularity | R2 Rank | Model Label | Mae | Rmse | Bias | R2 | Runtime Seconds | Configuration |
+|---|---|---|---|---|---|---|---|---|---|
+| test | 1min | 1.000 | Univariate MLP Target Lags | 0.303 | 0.384 | 0.003 | 0.810 | 92.594 | first_difference / smooth=none / lr=0.0001 |
+| test | 30s | 1.000 | Univariate MLP Target Lags | 0.311 | 0.393 | -0.040 | 0.802 | 168.677 | level / smooth=none / lr=0.0001 |
+| test | raw | 1.000 | Univariate MLP Target Lags | 0.310 | 0.392 | -0.005 | 0.803 | 32022.668 | first_difference / smooth=none / lr=0.0001 |

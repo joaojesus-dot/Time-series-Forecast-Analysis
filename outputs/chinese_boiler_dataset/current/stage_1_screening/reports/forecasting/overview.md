@@ -4,7 +4,7 @@
 - Target variable: `TE_8313B.AV_0#`.
 - Modeled granularities: `raw, 30s, 1min`.
 - Forecast horizon: `1step`.
-- Lookback window: `10min`.
+- Lookback window: `3min`.
 - A `1step` horizon is evaluated across the whole test split; it is one row ahead per timestamp, not a single forecast point.
 - Because row duration differs by granularity, raw, 30s, and 1min one-step metrics should not be treated as the same real-time horizon.
 

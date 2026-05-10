@@ -40,6 +40,13 @@ Path: `stage_3_advanced_models/`
 - `univariate_lstm/`: final Stage 3 univariate family. It compares one-layer and two-layer NeuralForecast LSTM variants at the 3-minute horizon with encoder and decoder widths matched to each candidate lookback.
 - `model_comparison/`: final offline review folder created after all Stage 3 univariate model families have run; it compares best metrics per model family and granularity, then records the candidate selected for multivariate analysis.
 
+## Stage 4 - Multivariate 3-Minute Models
+
+Path: `stage_4_multivariate_models/`
+
+- `multivariate_lstm/`: first runnable Stage 4 model family. It carries forward only `1min_d1_smooth_none` and tests whether historical exogenous variables improve the final 3-minute forecast.
+- `arimax/`: second runnable Stage 4 model family. It carries forward only `1min_d1_smooth_none` and uses shifted historical exogenous regressors to avoid future-data leakage.
+
 ## Legacy Follow-Up
 
 Review `../legacy/pre_current_refactor/` after this migration. Files that still help the project story should be promoted into one of the staged folders above; files that do not help should be excluded from Git commits or removed intentionally.

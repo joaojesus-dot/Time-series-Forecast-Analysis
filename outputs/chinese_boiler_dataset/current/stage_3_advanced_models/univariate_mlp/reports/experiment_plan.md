@@ -15,12 +15,16 @@
 - Differentiation orders tested: `0, 1, 2`.
 - Default train-only smoothing windows tested: `none`.
 - Per-granularity smoothing windows: `{"raw": ["none", "30s"], "30s": ["none", "1min"], "1min": ["none", "2min"]}`.
-- Test forecasts are written for every candidate for manual visual and metric comparison.
+- Preprocessing candidate count: `18` before MLP learning-rate expansion.
+- MLP training run count: `72` because each preprocessing candidate is tested with four learning rates.
+- Learning rate is a model hyperparameter, not part of the preprocessing candidate identity.
+- Test forecasts are written for every run so reports can be rebuilt without retraining.
 
 ## MLP Rules
 - Lookback window: `3min`.
 - Forecast horizon: `3min`.
-- Horizon note: `1step` means one row ahead at each granularity, so raw, 30s, and 1min metrics are not equal real-time horizons.
+- This run uses a common real-time horizon: `3min`.
+- At that horizon, forecast steps are: raw=36, 30s=6, 1min=3.
 - Input features: target lags only.
 - Hidden architecture: single hidden layer.
 - Engine: `neuralforecast`.

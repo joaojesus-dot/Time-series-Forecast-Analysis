@@ -96,7 +96,7 @@
       "type": "shell",
       "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
       "args": [
-        "python_scripts\\plots.py",
+        "python_scripts\\plots\\cli.py",
         "--compare-archived-stages",
         "--stage-a-run",
         "${input:stage2OneStepRun}",
@@ -210,6 +210,280 @@
       },
       "problemMatcher": []
     },
+    {
+      "label": "Stage 4 - Multivariate LSTM 3min",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "python_scripts\\orchestrator.py",
+        "--data-dir",
+        "data",
+        "--output-dir",
+        "outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_4_multivariate_lstm_3min"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1",
+          "MPLBACKEND": "Agg"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Stage 4 - ARIMAX 3min",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "python_scripts\\orchestrator.py",
+        "--data-dir",
+        "data",
+        "--output-dir",
+        "outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_4_arimax_3min"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1",
+          "MPLBACKEND": "Agg"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+  "label": "Plots Only - Stage 0",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--skip-forecasting",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 1",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_1_mlp_screening_1step",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 2 Horizon Comparison",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--plots-only",
+    "--stage2-compare-plots"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 3 MLP",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_3_univariate_mlp_3min",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 3 ARIMA",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_3_univariate_arima_3min",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 3 ETS",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_3_univariate_exponential_smoothing_3min",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 3 LSTM",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_3_univariate_lstm_3min",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 3 Model Comparison",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_3_univariate_model_comparison",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 4 LSTM",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_4_multivariate_lstm_3min",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
+{
+  "label": "Plots Only - Stage 4 ARIMAX",
+  "type": "shell",
+  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "args": [
+    "python_scripts\\orchestrator.py",
+    "--data-dir",
+    "data",
+    "--output-dir",
+    "outputs",
+    "--forecasting-stage",
+    "stage_4_arimax_3min",
+    "--plots-only"
+  ],
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONUNBUFFERED": "1",
+      "MPLBACKEND": "Agg"
+    }
+  },
+  "problemMatcher": []
+},
     {
       "label": "Smoke Test - Forecasting",
       "type": "shell",

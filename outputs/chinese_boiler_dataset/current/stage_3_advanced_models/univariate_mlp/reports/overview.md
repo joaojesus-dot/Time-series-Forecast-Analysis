@@ -5,8 +5,8 @@
 - Modeled granularities: `raw, 30s, 1min`.
 - Forecast horizon: `3min`.
 - Lookback window: `3min`.
-- A `1step` horizon is evaluated across the whole test split; it is one row ahead per timestamp, not a single forecast point.
-- Because row duration differs by granularity, raw, 30s, and 1min one-step metrics should not be treated as the same real-time horizon.
+- This run uses a common real-time horizon: `3min`.
+- At that horizon, forecast steps are: raw=36, 30s=6, 1min=3.
 
 ## Implemented Models
 | Model Label | Status | Granularity Count | Report Path |

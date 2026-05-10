@@ -15,8 +15,8 @@ import pandas as pd
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from extraction import DATASET_ANALYZERS, build_boiler_quality_summary
-    from exploration import (
+    from preprocessing.extraction import DATASET_ANALYZERS, build_boiler_quality_summary
+    from preprocessing.exploration import (
         build_granularity_summary,
         build_stationarity_summary,
         build_target_autocorrelation_summary,
@@ -25,10 +25,17 @@ if __package__ in {None, ""}:
         summarize_variables,
     )
     from plots import (
+        build_arimax_top_models,
         write_historical_model_metric_plots,
+        write_mlp_training_diagnostic_plots,
         write_plot_specs,
+        write_stage3_arima_review,
+        write_stage3_exponential_smoothing_review,
+        write_stage3_univariate_r2_review,
+        write_stage4_arimax_plots,
         write_target_correlation_barplots,
         write_target_profiling_plots,
+        write_test_comparison_metric_plots,
     )
     from preprocessing import (
         build_feature_selection,
@@ -46,8 +53,8 @@ if __package__ in {None, ""}:
         write_forecasting_report_suite,
     )
 else:
-    from .extraction import DATASET_ANALYZERS, build_boiler_quality_summary
-    from .exploration import (
+    from .preprocessing.extraction import DATASET_ANALYZERS, build_boiler_quality_summary
+    from .preprocessing.exploration import (
         build_granularity_summary,
         build_stationarity_summary,
         build_target_autocorrelation_summary,
@@ -61,13 +68,18 @@ else:
         write_target_correlation_barplots,
         write_target_profiling_plots,
     )
-    from .preprocessing import (
-        build_feature_selection,
-        build_feature_subset,
-        build_granularity_versions,
-        build_scaled_target_transform_series,
-        build_target_transform_series,
-        load_repaired_boiler_frame,
+    from .plots import (
+        build_arimax_top_models,
+        write_historical_model_metric_plots,
+        write_mlp_training_diagnostic_plots,
+        write_plot_specs,
+        write_stage3_arima_review,
+        write_stage3_exponential_smoothing_review,
+        write_stage3_univariate_r2_review,
+        write_stage4_arimax_plots,
+        write_target_correlation_barplots,
+        write_target_profiling_plots,
+        write_test_comparison_metric_plots,
     )
     from .reports import (
         build_forecasting_comparison_frame,
@@ -209,15 +221,20 @@ def resolve_current_stage_output(current_output: Path, forecasting_config: dict[
         / "stage_3_advanced_models"
         / "univariate_exponential_smoothing",
         "stage_3_univariate_lstm_3min": current_output / "stage_3_advanced_models" / "univariate_lstm",
+        "stage_4_multivariate_lstm_3min": current_output
+        / "stage_4_multivariate_models"
+        / "multivariate_lstm",
+        "stage_4_arimax_3min": current_output / "stage_4_multivariate_models" / "arimax",
     }
-    # Unknown experimental stages are isolated under Stage 3 instead of polluting active baselines.
-    return stage_dirs.get(stage_name, current_output / "stage_3_advanced_models" / sanitize_run_tag(stage_name or "forecasting"))
+    # Unknown experimental stages are isolated away from active baselines.
+    fallback_root = "stage_4_multivariate_models" if stage_name.startswith("stage_4_") else "stage_3_advanced_models"
+    return stage_dirs.get(stage_name, current_output / fallback_root / sanitize_run_tag(stage_name or "forecasting"))
 
 
 def is_model_specific_stage(forecasting_config: dict[str, Any]) -> bool:
-    """Stage 3 folders already encode the model family, so artifacts do not need extra nesting."""
+    """Stage 3/4 folders already encode the model family, so artifacts do not need extra nesting."""
     stage_name = str(forecasting_config.get("active_stage", "")).strip()
-    return stage_name.startswith("stage_3_univariate_")
+    return stage_name.startswith("stage_3_univariate_") or stage_name.startswith("stage_4_")
 
 
 def write_artifact_index(current_output: Path) -> None:
@@ -265,6 +282,13 @@ Path: `stage_3_advanced_models/`
 - `univariate_lstm/`: final Stage 3 univariate family. It compares one-layer and two-layer NeuralForecast LSTM variants at the 3-minute horizon with encoder and decoder widths matched to each candidate lookback.
 - `model_comparison/`: final offline review folder created after all Stage 3 univariate model families have run; it compares best metrics per model family and granularity, then records the candidate selected for multivariate analysis.
 
+## Stage 4 - Multivariate 3-Minute Models
+
+Path: `stage_4_multivariate_models/`
+
+- `multivariate_lstm/`: first runnable Stage 4 model family. It carries forward only `1min_d1_smooth_none` and tests whether historical exogenous variables improve the final 3-minute forecast.
+- `arimax/`: second runnable Stage 4 model family. It carries forward only `1min_d1_smooth_none` and uses shifted historical exogenous regressors to avoid future-data leakage.
+
 ## Legacy Follow-Up
 
 Review `../legacy/pre_current_refactor/` after this migration. Files that still help the project story should be promoted into one of the staged folders above; files that do not help should be excluded from Git commits or removed intentionally.
@@ -293,11 +317,33 @@ def main() -> int:
         ),
     )
     parser.add_argument("--forecasting-smoke-test", action="store_true")
+    parser.add_argument(
+        "--plots-only",
+        action="store_true",
+        help=(
+            "Regenerate plots/review reports from existing current-stage artifacts "
+            "without rerunning forecasting models."
+        ),
+    )
+    parser.add_argument(
+        "--stage2-compare-plots",
+        action="store_true",
+        help=(
+            "When used with --plots-only, regenerate Stage 2 horizon-impact comparison "
+            "plots from existing current Stage 2 baseline artifacts."
+        ),
+    )
     parser.add_argument("--max-candidates", type=int, default=None)
     parser.add_argument("--max-learning-rates", type=int, default=None)
     args = parser.parse_args()
     if args.skip_forecasting and args.forecasting_from_derived:
         parser.error("--forecasting-from-derived cannot be combined with --skip-forecasting.")
+
+    if args.plots_only and args.forecasting_smoke_test:
+        parser.error("--plots-only cannot be combined with --forecasting-smoke-test.")
+
+    if args.plots_only and args.forecasting_from_derived:
+        parser.error("--plots-only does not need --forecasting-from-derived.")
     log_step("Starting orchestrator.")
 
     dataset_name = "chinese_boiler_dataset"
@@ -338,9 +384,19 @@ def main() -> int:
     family_reduction_rows = json.loads((CONFIG_DIR / "boiler_family_reduction.json").read_text(encoding="utf-8"))
     preprocessing_config = json.loads((CONFIG_DIR / "boiler_preprocessing.json").read_text(encoding="utf-8"))
     forecasting_config = json.loads((CONFIG_DIR / "boiler_forecasting.json").read_text(encoding="utf-8"))
+    forecasting_config = json.loads((CONFIG_DIR / "boiler_forecasting.json").read_text(encoding="utf-8"))
     if args.forecasting_stage is not None:
         forecasting_config["active_stage"] = args.forecasting_stage
-    apply_forecasting_stage_config(forecasting_config)
+
+    plot_only_virtual_stages = {
+        "stage_3_univariate_model_comparison",
+    }
+
+    active_stage = str(forecasting_config.get("active_stage", "")).strip()
+
+    if not (args.plots_only and active_stage in plot_only_virtual_stages):
+        apply_forecasting_stage_config(forecasting_config)
+
     apply_forecasting_runtime_overrides(forecasting_config, args)
     stage_output = resolve_current_stage_output(current_output, forecasting_config, args.skip_forecasting)
     forecasting_output = stage_output / "forecasting"
@@ -358,6 +414,23 @@ def main() -> int:
         forecasting_tables_output,
     ]:
         directory.mkdir(parents=True, exist_ok=True)
+
+    if args.plots_only:
+        log_step("Running plot-only refresh from existing current artifacts.")
+        write_run_status(status_path, "running plot-only refresh")
+        refresh_current_stage_plots(
+            current_output=current_output,
+            dataset_output=dataset_output,
+            stage_output=stage_output,
+            forecasting_config=forecasting_config,
+            forecasting_plots_output=forecasting_plots_output,
+            stage2_compare_plots=bool(args.stage2_compare_plots),
+        )
+        write_artifact_index(current_output)
+        write_run_status(status_path, "finished plot-only refresh")
+        log_step("Finished plot-only refresh.")
+        return 0
+
     log_step(
         "Loaded configs: "
         f"stage={forecasting_config.get('active_stage', 'default')} "
@@ -402,6 +475,7 @@ def main() -> int:
             dataset_prefix=str(forecasting_config["experimental_protocol"]["dataset_prefix"]),
             target_granularities=list(forecasting_config["experimental_protocol"]["target_granularities"]),
             timestamp_column=str(resampling_policy["timestamp_column"]),
+            additional_dataset_prefixes=stage4_additional_dataset_prefixes(forecasting_config),
         )
         run_forecasting_stage(
             subset_b_datasets=subset_b_datasets,
@@ -444,7 +518,16 @@ def main() -> int:
         timestamp_column=str(resampling_policy["timestamp_column"]),
         resampling_policy=resampling_policy,
     )
+    subset_c_datasets = build_granularity_versions(
+        subset_c_base,
+        granularity_options,
+        dataset_name="subset_C",
+        timestamp_column=str(resampling_policy["timestamp_column"]),
+        resampling_policy=resampling_policy,
+    )
     for id_key, dataset in subset_b_datasets.items():
+        write_csv_output(dataset, derived_data_output / f"{id_key}.csv")
+    for id_key, dataset in subset_c_datasets.items():
         write_csv_output(dataset, derived_data_output / f"{id_key}.csv")
     write_csv_output(subset_b_datasets["subset_B_raw"], derived_data_output / "subset_B.csv")
     log_step(f"Wrote derived datasets to {derived_data_output}.")
@@ -555,7 +638,7 @@ def main() -> int:
     log_step("Wrote documentation reports.")
     if not args.skip_forecasting:
         run_forecasting_stage(
-            subset_b_datasets=subset_b_datasets,
+            subset_b_datasets={**subset_b_datasets, **subset_c_datasets},
             target_column=target_column,
             granularity_options=granularity_options,
             resampling_policy=resampling_policy,
@@ -638,6 +721,7 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
 
     protocol = forecasting_config.setdefault("experimental_protocol", {})
     univariate_config = forecasting_config.setdefault("univariate", {})
+    multivariate_config = forecasting_config.setdefault("multivariate", {})
     mlp_config = univariate_config.setdefault("mlp", {})
     run_tracking = forecasting_config.setdefault("run_tracking", {})
 
@@ -665,6 +749,11 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
             model_config["use_selected_candidate_combinations"] = bool(
                 stage_config.get("use_selected_candidate_combinations", False)
             )
+        multivariate_config["candidate_selection"] = selection_name
+        multivariate_config["selected_candidate_combinations"] = selected_candidates
+        multivariate_config["use_selected_candidate_combinations"] = bool(
+            stage_config.get("use_selected_candidate_combinations", False)
+        )
     if "run_tracking_tag" in stage_config:
         run_tracking["tag"] = stage_config["run_tracking_tag"]
     if "preserve_existing_forecasting_outputs" in stage_config:
@@ -675,6 +764,10 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
     arima_settings = stage_config.get("arima_settings")
     smoothing_settings = stage_config.get("exponential_smoothing_settings")
     lstm_settings = stage_config.get("lstm_settings")
+    univariate_settings = stage_config.get("univariate_settings")
+    multivariate_settings = stage_config.get("multivariate_settings")
+    if isinstance(univariate_settings, dict):
+        univariate_config.update(univariate_settings)
     if isinstance(mlp_settings, dict):
         mlp_config.update(mlp_settings)
     if isinstance(arima_settings, dict):
@@ -685,6 +778,8 @@ def apply_forecasting_stage_config(forecasting_config: dict[str, Any]) -> None:
         )
     if isinstance(lstm_settings, dict):
         univariate_config.setdefault("lstm", {}).update(lstm_settings)
+    if isinstance(multivariate_settings, dict):
+        multivariate_config.update(multivariate_settings)
 
 
 def load_derived_forecasting_datasets(
@@ -692,22 +787,26 @@ def load_derived_forecasting_datasets(
     dataset_prefix: str,
     target_granularities: list[str],
     timestamp_column: str,
+    additional_dataset_prefixes: list[str] | None = None,
 ) -> dict[str, pd.DataFrame]:
     datasets = {}
     missing_paths = []
-    for granularity in target_granularities:
-        id_key = f"{dataset_prefix}_{granularity}"
-        path = derived_data_dir / f"{id_key}.csv"
-        if not path.exists():
-            missing_paths.append(path)
-            continue
-        frame = pd.read_csv(path)
-        if timestamp_column not in frame.columns:
-            raise ValueError(f"Derived dataset '{path}' is missing timestamp column '{timestamp_column}'.")
-        frame[timestamp_column] = pd.to_datetime(frame[timestamp_column], errors="coerce")
-        if frame[timestamp_column].isna().any():
-            raise ValueError(f"Derived dataset '{path}' has invalid timestamps in '{timestamp_column}'.")
-        datasets[id_key] = frame.sort_values(timestamp_column).reset_index(drop=True)
+    prefixes = [dataset_prefix, *(additional_dataset_prefixes or [])]
+    for prefix in dict.fromkeys(prefixes):
+        for granularity in target_granularities:
+            id_key = f"{prefix}_{granularity}"
+            path = derived_data_dir / f"{id_key}.csv"
+            if not path.exists():
+                if prefix == dataset_prefix:
+                    missing_paths.append(path)
+                continue
+            frame = pd.read_csv(path)
+            if timestamp_column not in frame.columns:
+                raise ValueError(f"Derived dataset '{path}' is missing timestamp column '{timestamp_column}'.")
+            frame[timestamp_column] = pd.to_datetime(frame[timestamp_column], errors="coerce")
+            if frame[timestamp_column].isna().any():
+                raise ValueError(f"Derived dataset '{path}' has invalid timestamps in '{timestamp_column}'.")
+            datasets[id_key] = frame.sort_values(timestamp_column).reset_index(drop=True)
 
     if missing_paths:
         missing = ", ".join(str(path) for path in missing_paths)
@@ -716,6 +815,245 @@ def load_derived_forecasting_datasets(
             f"--forecasting-from-derived. Missing: {missing}"
         )
     return datasets
+
+
+def stage4_additional_dataset_prefixes(forecasting_config: dict[str, Any]) -> list[str]:
+    """Return extra derived dataset prefixes needed by Stage 4 feature-set comparisons."""
+    stage_name = str(forecasting_config.get("active_stage", ""))
+    if not stage_name.startswith("stage_4_"):
+        return []
+    multivariate_config = forecasting_config.get("multivariate", {})
+    feature_sets = multivariate_config.get("feature_sets", [])
+    if not isinstance(feature_sets, list):
+        return []
+    base_prefix = str(forecasting_config.get("experimental_protocol", {}).get("dataset_prefix", "subset_B"))
+    return [str(feature_set) for feature_set in feature_sets if str(feature_set) != base_prefix]
+    
+def refresh_current_stage_plots(
+    current_output: Path,
+    dataset_output: Path,
+    stage_output: Path,
+    forecasting_config: dict[str, Any],
+    forecasting_plots_output: Path,
+    stage2_compare_plots: bool = False,
+) -> None:
+    stage_name = str(forecasting_config.get("active_stage", "")).strip()
+
+    # Important:
+    # When the user runs:
+    #   --skip-forecasting --plots-only
+    # stage_output is intentionally resolved to Stage 0, even if the forecasting
+    # config still contains an active forecasting stage. Stage 0 must therefore
+    # be detected from the resolved output folder before checking stage_name.
+    if stage_output.name == "stage_0_preprocessing":
+        refresh_stage0_preprocessing_plots(current_output)
+        return
+
+    if stage2_compare_plots:
+        refresh_stage2_horizon_comparison_plots(current_output)
+        return
+
+    if not stage_name:
+        refresh_stage0_preprocessing_plots(current_output)
+        return
+
+    if stage_name == "stage_1_mlp_screening_1step":
+        refresh_mlp_stage_plots(stage_output, forecasting_plots_output)
+        return
+
+    if stage_name in {
+        "stage_2_baseline_1step_top3",
+        "stage_2_baseline_3min_top3",
+        "stage_3_univariate_mlp_3min",
+        "stage_3_univariate_lstm_3min",
+        "stage_4_multivariate_lstm_3min",
+    }:
+        refresh_mlp_stage_plots(stage_output, forecasting_plots_output)
+        return
+
+    if stage_name == "stage_3_univariate_arima_3min":
+        write_stage3_arima_review(stage_output)
+        return
+
+    if stage_name == "stage_3_univariate_exponential_smoothing_3min":
+        write_stage3_exponential_smoothing_review(stage_output)
+        return
+
+    if stage_name == "stage_4_arimax_3min":
+        refresh_stage4_arimax_plots(
+            current_output=current_output,
+            stage_output=stage_output,
+            forecasting_plots_output=forecasting_plots_output,
+        )
+        return
+
+    if stage_name == "stage_3_univariate_model_comparison":
+        write_stage3_univariate_r2_review(current_output / "stage_3_advanced_models")
+        return
+
+    raise ValueError(
+        f"Plot-only refresh is not configured for forecasting stage '{stage_name}'. "
+        "Add a refresh branch in refresh_current_stage_plots()."
+    )
+
+
+def refresh_stage0_preprocessing_plots(current_output: Path) -> None:
+    stage0_output = current_output / "stage_0_preprocessing"
+    tables_root = stage0_output / "tables" / "pre_forecasting_summary"
+    plots_root = stage0_output / "plots"
+
+    correlation_path = tables_root / "target_correlations.csv"
+    if correlation_path.exists():
+        correlation_summary = pd.read_csv(correlation_path)
+        write_target_correlation_barplots(
+            correlation_summary,
+            plots_root / "pre_forecasting" / "target_correlations",
+        )
+
+    log_step(
+        "Stage 0 plot-only refresh regenerated plots that can be rebuilt directly "
+        "from existing summary tables. Full Stage 0 diagnostic plots still require "
+        "the preprocessing dataframes and should be regenerated with the normal "
+        "'Stage 0 - Preprocessing' task."
+    )
+
+
+def refresh_mlp_stage_plots(stage_output: Path, forecasting_plots_output: Path) -> None:
+    summary_dir = stage_output / "tables" / "forecasting_summary"
+
+    test_comparison = first_existing_csv(
+        [
+            summary_dir / "univariate_mlp_test_comparison.csv",
+            summary_dir / "univariate_lstm_test_comparison.csv",
+            summary_dir / "multivariate_lstm_metrics.csv",
+            stage_output / "forecasting" / "multivariate_lstm_metrics.csv",
+        ]
+    )
+
+    if not test_comparison.empty:
+        write_test_comparison_metric_plots(test_comparison, forecasting_plots_output)
+
+    training_history = first_existing_csv(
+        [
+            stage_output / "forecasting" / "mlp_training_history.csv",
+            stage_output / "forecasting" / "lstm_training_history.csv",
+            stage_output / "forecasting" / "multivariate_lstm_training_history.csv",
+            summary_dir / "univariate_mlp_training_history.csv",
+            summary_dir / "univariate_lstm_training_history.csv",
+        ]
+    )
+
+    if not training_history.empty:
+        write_mlp_training_diagnostic_plots(training_history, forecasting_plots_output / "training")
+
+    if test_comparison.empty and training_history.empty:
+        raise FileNotFoundError(
+            f"No reusable MLP/LSTM plot inputs were found under '{stage_output}'. "
+            "Expected test-comparison metrics or training-history CSV files."
+        )
+
+
+def refresh_stage2_horizon_comparison_plots(current_output: Path) -> None:
+    comparison_dir = current_output / "stage_2_horizon_impact" / "comparison"
+    metrics_path = comparison_dir / "metrics" / "stage_mlp_candidate_metrics.csv"
+    forecasts_path = comparison_dir / "forecast_windows" / "stage_mlp_candidate_forecasts.csv"
+
+    if not metrics_path.exists():
+        raise FileNotFoundError(
+            f"Missing Stage 2 comparison metrics: {metrics_path}. "
+            "Run the Stage 2 comparison task once before using plot-only refresh."
+        )
+
+    metrics = pd.read_csv(metrics_path)
+    forecasts = pd.read_csv(forecasts_path) if forecasts_path.exists() else pd.DataFrame()
+
+    from plots.helpers import _write_archived_stage_metric_comparisons, _write_archived_stage_error_distribution
+
+    _write_archived_stage_metric_comparisons(metrics, comparison_dir / "metrics")
+
+    if not forecasts.empty:
+        _write_archived_stage_error_distribution(
+            forecasts,
+            metrics,
+            comparison_dir / "error_distribution",
+        )
+
+
+def refresh_stage4_arimax_plots(
+    current_output: Path,
+    stage_output: Path,
+    forecasting_plots_output: Path,
+) -> None:
+    metrics_path = stage_output / "forecasting" / "arimax_metrics.csv"
+    forecasts_path = stage_output / "forecasting" / "arimax_forecasts.csv"
+
+    if not metrics_path.exists():
+        raise FileNotFoundError(f"Missing ARIMAX metrics file: {metrics_path}")
+
+    metrics = pd.read_csv(metrics_path)
+    forecasts = pd.read_csv(forecasts_path) if forecasts_path.exists() else pd.DataFrame()
+    if "ds" in forecasts.columns:
+        forecasts["ds"] = pd.to_datetime(forecasts["ds"], errors="coerce")
+
+    baseline = load_best_stage3_univariate_baseline(current_output)
+    top_models = build_arimax_top_models(metrics)
+
+    write_stage4_arimax_plots(
+        metrics=metrics,
+        forecasts=forecasts,
+        top_models=top_models,
+        baseline=baseline,
+        output_dir=forecasting_plots_output,
+    )
+
+
+def load_best_stage3_univariate_baseline(current_output: Path) -> dict[str, Any]:
+    stage3_comparison = (
+        current_output
+        / "stage_3_advanced_models"
+        / "model_comparison"
+        / "stage3_univariate_best_metrics_by_family.csv"
+    )
+
+    if stage3_comparison.exists():
+        frame = pd.read_csv(stage3_comparison)
+        if not frame.empty and "r2" in frame.columns:
+            row = frame.sort_values(
+                ["r2", "rmse", "mae"],
+                ascending=[False, True, True],
+            ).iloc[0]
+            return row.to_dict()
+
+    arima_metrics = (
+        current_output
+        / "stage_3_advanced_models"
+        / "univariate_arima"
+        / "forecasting"
+        / "arima_metrics.csv"
+    )
+
+    if arima_metrics.exists():
+        frame = pd.read_csv(arima_metrics)
+        if "model" in frame.columns:
+            frame = frame[~frame["model"].astype(str).str.startswith("Persistence")].copy()
+        if not frame.empty and "r2" in frame.columns:
+            row = frame.sort_values(
+                ["r2", "rmse", "mae"],
+                ascending=[False, True, True],
+            ).iloc[0]
+            return row.to_dict()
+
+    return {}
+
+
+def first_existing_csv(paths: list[Path]) -> pd.DataFrame:
+    for path in paths:
+        if path.exists():
+            frame = pd.read_csv(path)
+            if "ds" in frame.columns:
+                frame["ds"] = pd.to_datetime(frame["ds"], errors="coerce")
+            return frame
+    return pd.DataFrame()
 
 
 def run_forecasting_stage(
@@ -739,6 +1077,7 @@ def run_forecasting_stage(
             forecasting_output=forecasting_output,
             forecasting_reports_output=forecasting_reports_output,
             forecasting_plots_output=forecasting_plots_output,
+            preserve_forecasting_output=bool(forecasting_config.get("preserve_existing_forecasting_outputs", False)),
         )
         write_experiment_plan(
             output_path=forecasting_reports_output / "experiment_plan.md",
@@ -774,6 +1113,8 @@ def run_forecasting_stage(
         run_metadata["duration_seconds"] = f"{perf_counter() - run_started:.3f}"
         run_metadata["trained_model_count"] = str(
             len(forecasting_results.get("univariate", {}).get("mlp_test_comparison", pd.DataFrame()))
+            + len(forecasting_results.get("multivariate", {}).get("multivariate_lstm_metrics", pd.DataFrame()))
+            + len(forecasting_results.get("multivariate", {}).get("arimax_metrics", pd.DataFrame()))
         )
         write_forecasting_summary_tables(tables_output / "forecasting_summary", forecasting_results)
         write_forecasting_report_suite(
@@ -805,10 +1146,16 @@ def prune_active_forecasting_run_outputs(
     forecasting_output: Path,
     forecasting_reports_output: Path,
     forecasting_plots_output: Path,
+    preserve_forecasting_output: bool = False,
 ) -> None:
     """Clear run-scoped forecasting artifacts before generating a new archive snapshot."""
     dataset_output = forecasting_output.parent.resolve()
-    for path in [forecasting_output, forecasting_reports_output, forecasting_plots_output]:
+    paths = [forecasting_reports_output, forecasting_plots_output]
+    if not preserve_forecasting_output:
+        paths.insert(0, forecasting_output)
+    else:
+        forecasting_output.mkdir(parents=True, exist_ok=True)
+    for path in paths:
         resolved_path = path.resolve()
         if not (resolved_path == dataset_output or dataset_output in resolved_path.parents):
             raise ValueError(f"Refusing to remove forecasting artifact outside dataset output: {resolved_path}")
@@ -911,8 +1258,11 @@ def write_forecasting_summary_tables(
                 "exponential_smoothing_forecasts",
                 "lstm_forecasts",
                 "mlp_forecasts",
+                "multivariate_lstm_forecasts",
+                "arimax_forecasts",
                 "lstm_training_history",
                 "mlp_training_history",
+                "multivariate_lstm_training_history",
                 "scaled_target",
                 "mlp_metrics",
                 "mlp_parameter_effects",

@@ -1,0 +1,2 @@
+model_key,model_label,status,granularity_count,report_path
+multivariate_lstm,Multivariate LSTM,evaluated,1,models/multivariate_lstm.md

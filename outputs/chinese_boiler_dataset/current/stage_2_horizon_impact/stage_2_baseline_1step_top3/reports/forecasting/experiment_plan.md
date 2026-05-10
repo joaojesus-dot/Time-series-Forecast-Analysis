@@ -15,7 +15,10 @@
 - Differentiation orders tested: `0, 1, 2`.
 - Default train-only smoothing windows tested: `none`.
 - Per-granularity smoothing windows: `{"raw": ["none", "30s"], "30s": ["none", "1min"], "1min": ["none", "2min"]}`.
-- Test forecasts are written for every candidate for manual visual and metric comparison.
+- Preprocessing candidate count: `18` before MLP learning-rate expansion.
+- MLP training run count: `72` because each preprocessing candidate is tested with four learning rates.
+- Learning rate is a model hyperparameter, not part of the preprocessing candidate identity.
+- Test forecasts are written for every run so reports can be rebuilt without retraining.
 
 ## MLP Rules
 - Lookback window: `3min`.

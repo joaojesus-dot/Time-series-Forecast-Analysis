@@ -103,7 +103,7 @@
       "name": "Stage 2 - Compare Horizon Impact",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}\\python_scripts\\plots.py",
+      "program": "${workspaceFolder}\\python_scripts\\plots\\cli.py",
       "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
@@ -226,6 +226,56 @@
         "--forecasting-from-derived",
         "--forecasting-stage",
         "stage_3_univariate_lstm_3min"
+      ]
+    },
+    {
+      "name": "Stage 4 - Multivariate LSTM 3min",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\python_scripts\\orchestrator.py",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "redirectOutput": true,
+      "justMyCode": true,
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "MPLBACKEND": "Agg",
+        "PYTHONPATH": "${workspaceFolder}\\python_scripts"
+      },
+      "args": [
+        "--data-dir",
+        "${workspaceFolder}\\data",
+        "--output-dir",
+        "${workspaceFolder}\\outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_4_multivariate_lstm_3min"
+      ]
+    },
+    {
+      "name": "Stage 4 - ARIMAX 3min",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\python_scripts\\orchestrator.py",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "redirectOutput": true,
+      "justMyCode": true,
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "MPLBACKEND": "Agg",
+        "PYTHONPATH": "${workspaceFolder}\\python_scripts"
+      },
+      "args": [
+        "--data-dir",
+        "${workspaceFolder}\\data",
+        "--output-dir",
+        "${workspaceFolder}\\outputs",
+        "--forecasting-from-derived",
+        "--forecasting-stage",
+        "stage_4_arimax_3min"
       ]
     },
     {

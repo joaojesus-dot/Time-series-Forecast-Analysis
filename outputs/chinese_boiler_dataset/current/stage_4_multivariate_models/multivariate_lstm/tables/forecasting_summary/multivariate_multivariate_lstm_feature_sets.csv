@@ -1,0 +1,3 @@
+feature_set,candidate_label,granularity,target_candidate,exogenous_timing,exogenous_count,exogenous_columns,train_windows,test_windows
+subset_B,1min_d1_smooth_none_subset_B,1min,1min_d1_smooth_none,historical,13,"PT_8313C.AV_0#, PTCA_8322A.AV_0#, TE_8319A.AV_0#, TE_8303.AV_0#, TE_8332A.AV_0#, ZZQBCHLL.AV_0#, FT_8301.AV_0#, FT_8306A.AV_0#, AIR_8301A.AV_0#, YFJ3_AI.AV_0#, YFJ3_ZD2.AV_0#, SXLTCYZ.AV_0#, ZCLCCY.AV_0#",5754,1434
+subset_C,1min_d1_smooth_none_subset_C,1min,1min_d1_smooth_none,historical,15,"PT_8313C.AV_0#, PTCA_8322A.AV_0#, TE_8319A.AV_0#, TE_8303.AV_0#, TE_8332A.AV_0#, ZZQBCHLL.AV_0#, FT_8301.AV_0#, FT_8306A.AV_0#, AIR_8301A.AV_0#, YFJ3_AI.AV_0#, YFJ3_ZD2.AV_0#, SXLTCYZ.AV_0#, ZCLCCY.AV_0#, TV_8329ZC.AV_0#, YJJWSLL.AV_0#",5754,1434

@@ -6,11 +6,9 @@ from typing import Any
 import pandas as pd
 
 try:
-    from forecasting_multivariate import run_multivariate_analysis
-    from forecasting_univariate import run_univariate_analysis
+    from models import run_multivariate_analysis, run_univariate_analysis
 except ImportError:  # pragma: no cover - package import path
-    from .forecasting_multivariate import run_multivariate_analysis
-    from .forecasting_univariate import run_univariate_analysis
+    from .models import run_multivariate_analysis, run_univariate_analysis
 
 
 STALE_ROOT_FILES = [
@@ -95,9 +93,10 @@ def run_forecasting_pipeline(
             resampling_policy=resampling_policy,
             forecasting_policy=forecasting_policy,
             analysis_policy=multivariate_policy,
-            output_dir=output_dir / "multivariate",
+            output_dir=output_dir if is_model_specific_stage(forecasting_policy) else output_dir / "multivariate",
             reports_dir=reports_dir,
-            plots_dir=plots_dir / "multivariate",
+            plots_dir=plots_dir if is_model_specific_stage(forecasting_policy) else plots_dir / "multivariate",
+            derived_data_dir=derived_data_dir,
             timestamp_column=timestamp_column,
         )
 
@@ -106,7 +105,7 @@ def run_forecasting_pipeline(
 
 def is_model_specific_stage(forecasting_policy: dict[str, Any]) -> bool:
     stage_name = str(forecasting_policy.get("active_stage", "")).strip()
-    return stage_name.startswith("stage_3_univariate_")
+    return stage_name.startswith("stage_3_univariate_") or stage_name.startswith("stage_4_")
 
 
 def prune_forecasting_outputs(output_dir: Path) -> None:

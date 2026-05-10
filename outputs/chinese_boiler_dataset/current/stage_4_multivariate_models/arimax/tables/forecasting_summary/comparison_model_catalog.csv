@@ -1,0 +1,2 @@
+model_key,model_label,status,granularity_count,report_path
+arimax,ARIMAX,evaluated,1,models/arimax.md
