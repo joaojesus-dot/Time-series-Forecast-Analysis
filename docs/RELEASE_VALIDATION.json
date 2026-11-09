@@ -42,6 +42,22 @@
     "examples/cpu_model_comparison/replay_all_models.png"
   ],
   "historical_source_base_commit": "fef1f627d015a65a01d934a89e865dace57a2866",
+  "independent_clean_checkout": {
+    "baseline_regenerated_files_byte_identical": 8,
+    "branch": "main",
+    "figure_absent_from_current_tree": true,
+    "full_suite_tests_passed": 67,
+    "hashed_example_artifacts_matched": 60,
+    "normalized_source_hashes_matched": 58,
+    "rescored_comparison_identical": true,
+    "saved_ledgers_rescored_without_scientific_packages": 9,
+    "scope": "Final publication adds clean-checkout evidence only; executable source and declared settings are unchanged.",
+    "skipped": 0,
+    "source_commit": "a4bc2f81e48cd5bb02e31485c262102573de368a",
+    "standard_library_tests_passed": 10,
+    "tracked_worktree_clean_after_validation": true,
+    "verified_upstream_csv_blobs": 2
+  },
   "installation": {
     "method": "Fresh venv; pip --isolated; official PyPI and PyTorch CPU indexes; no copied archive packages",
     "pip_check": "passed",

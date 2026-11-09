@@ -56,3 +56,16 @@ boiler grids, physical-fault performance, fifteen-minute event-onset risk,
 ARIMAX/multivariate LSTM context, AGV, SQL and Tableau remain separate work.
 PNG byte identity and cross-machine timing are outside the guarantee. Figures
 are reviewed visually before publication.
+
+## Independent clean checkout
+
+A separate Git clone of source commit a4bc2f81e48cd5bb02e31485c262102573de368a passed
+all 67 tests with zero skips, plus all 10 tests in a second environment created
+without pip. All 58 normalized source hashes and 60 hashed example artifacts
+matched. All eight regenerated baseline files were byte-identical to the
+committed example. The nine saved model ledgers were rescored using only the
+standard library, producing an identical comparison. Both source CSV Git blobs
+matched the upstream hashes. The worktree remained clean.
+
+The final publication adds this validation evidence to the same executable
+source and declared settings. Original local work remains preserved separately.
