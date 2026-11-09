@@ -1,0 +1,14 @@
+{
+  "artifacts_sha256": {
+    "event_scores.csv": "54f830922d4322932d8f1890e38b0dfc686ccfeb62be4dfcf28be0f0f8985b40",
+    "events.csv": "53e9ec2eb5a3d30b4e1151b1fdd02f9af68b967d7d72bf73a161f94d2559d210",
+    "forecasts.csv": "4afe794b160ec9360b525005eaf1bbc73bb0efff61e8d08d8cf8dc53b1f82743",
+    "metrics.json": "d81815c67e250b74e664a60bb4d06e6f9f420aa768be20fcbee1fd1f887ebcb9",
+    "replay.csv": "444dcb2fed16e16ff0dcb12a7151269073df3766a49aa537402e2373a7d9466a",
+    "report.md": "ed2c6ee61dfe704128191cfb511b2bf86fd5922c5c13789cf3cafef58361e2d5",
+    "sample.csv": "1923417a29300f956bc19f4e244272b06249ca27cd21b08722a0fa25daaaa36b"
+  },
+  "generator": "industrial_replay.core.synthetic_sample",
+  "provenance": "Original fictional formula; no third-party records, weather, or fitted real-data parameters.",
+  "seed": 20261109
+}

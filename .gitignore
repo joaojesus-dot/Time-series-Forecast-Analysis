@@ -17,3 +17,14 @@ data/*
 !data/chinese_boiler_dataset/
 !data/chinese_boiler_dataset/**
 .codex/config.toml
+
+# Local CPU replay environment and regenerated artifacts.
+.venv-cpu/
+outputs/cpu_replay/
+
+# Optional scientific model environment and CPU comparison artifacts.
+.venv-models-cpu/
+outputs/cpu_model_comparison/
+
+# Fresh verification environments and local release outputs.
+.venv*/

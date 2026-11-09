@@ -1,0 +1,48 @@
+{
+  "alert_episodes": 1,
+  "calibration_pairs": 174,
+  "data": "wholly_synthetic",
+  "detection_delays_seconds": [
+    30.0
+  ],
+  "detector_coverage": 0.8833333333333333,
+  "detector_evaluable_slots": 159,
+  "events_detected": 1,
+  "events_total": 1,
+  "false_alert_episodes": 0,
+  "false_alert_episodes_per_normal_hour": 0.0,
+  "limitations": [
+    "One constructed episode; no estimate of real-world fault detection performance.",
+    "Persistence adapts to the new level and can alert again on recovery.",
+    "The 15-minute event-onset risk model is not implemented.",
+    "This CPU replay refits a historical model family on fictional data; it does not reproduce historical boiler results."
+  ],
+  "missing_observation_slots": 6,
+  "model": "mlp_16",
+  "normal_evaluable_hours": 1.075,
+  "protocol": {
+    "horizon_seconds": 180,
+    "minimum_threshold_c": 0.5,
+    "required_exceedances": 2,
+    "step_seconds": 30,
+    "threshold_quantile": 0.995,
+    "train_end": "2026-01-01T03:00:00Z",
+    "validation_end": "2026-01-01T04:30:00Z",
+    "window_size": 3
+  },
+  "test_forecast_coverage": 0.9022988505747126,
+  "test_forecast_pairs": 157,
+  "test_mae_c": 1.2211987032894422,
+  "test_possible_within_block_pairs": 174,
+  "test_slots": 180,
+  "test_status_counts": {
+    "missing_forecast": 11,
+    "missing_observation": 6,
+    "ok": 159,
+    "warming_up": 4
+  },
+  "threshold_available_at": "2026-01-01T04:30:00Z",
+  "threshold_c": 0.6203017858184694,
+  "training_mae_c": null,
+  "unit": "degrees_Celsius"
+}

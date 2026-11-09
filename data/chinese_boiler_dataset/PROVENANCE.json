@@ -1,0 +1,299 @@
+{
+  "verified_on": "2026-11-09",
+  "article_id": 28868849,
+  "title": "A long-tailed distribution time-series dataset in boiler equipment",
+  "doi": "10.6084/m9.figshare.28868849.v1",
+  "version": 1,
+  "url": "https://springernature.figshare.com/articles/dataset/A_long-tailed_distribution_time-series_dataset_in_boiler_equipment/28868849",
+  "api_url": "https://api.figshare.com/v2/articles/28868849",
+  "license": {
+    "value": 2,
+    "name": "CC0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "authors": [
+    {
+      "full_name": "Zhong Cao",
+      "orcid_id": ""
+    },
+    {
+      "full_name": "Weijun Hu",
+      "orcid_id": ""
+    },
+    {
+      "full_name": "Anze Jiang",
+      "orcid_id": ""
+    },
+    {
+      "full_name": "Kaihong Chen",
+      "orcid_id": ""
+    },
+    {
+      "full_name": "Jie Zheng",
+      "orcid_id": ""
+    },
+    {
+      "full_name": "Wenli Shang",
+      "orcid_id": ""
+    }
+  ],
+  "files": [
+    {
+      "id": 53974400,
+      "name": "AutoReg.py",
+      "size": 1391,
+      "download_url": "https://ndownloader.figshare.com/files/53974400",
+      "supplied_md5": "091e1a5b8f3fff5796f8bb45c85be54c",
+      "computed_md5": "091e1a5b8f3fff5796f8bb45c85be54c",
+      "sha256": "61c5a1ef7cce458d642a4774eb18e84a7150751cbd11aea9314fff24b50d00a1",
+      "download_matches_figshare_md5": true
+    },
+    {
+      "id": 53975387,
+      "name": "xinan_completed_data.csv.zip",
+      "size": 5516372,
+      "download_url": "https://ndownloader.figshare.com/files/53975387",
+      "supplied_md5": "5226e4a1871c658d028020111eead53d",
+      "computed_md5": "5226e4a1871c658d028020111eead53d",
+      "sha256": "fba3a44c0d58f3267347abb494660c221ddd58c5f0b93883df5ebaf00eb54e3e",
+      "members": [
+        {
+          "name": "xinan_completed_data.csv",
+          "size": 19373152,
+          "sha256": "e4c6078775fc24a72e3c1be4bb36c36902a2d6c30c1358bcba409caadf072f84",
+          "repository_path": "data/chinese_boiler_dataset/data_AutoReg.csv",
+          "repository_blob_sha256": "e4c6078775fc24a72e3c1be4bb36c36902a2d6c30c1358bcba409caadf072f84",
+          "byte_identical": true,
+          "csv_fields_identical": true,
+          "source_rows_including_header": 86401,
+          "repository_rows_including_header": 86401,
+          "source_header": [
+            "date",
+            "PT_8313A.AV_0#",
+            "PT_8313B.AV_0#",
+            "PT_8313C.AV_0#",
+            "PT_8313D.AV_0#",
+            "PT_8313E.AV_0#",
+            "PT_8313F.AV_0#",
+            "PTCA_8322A.AV_0#",
+            "PTCA_8324.AV_0#",
+            "TE_8319A.AV_0#",
+            "TE_8319B.AV_0#",
+            "TE_8313B.AV_0#",
+            "TE_8303.AV_0#",
+            "TE_8304.AV_0#",
+            "TV_8329ZC.AV_0#",
+            "FT_8301.AV_0#",
+            "FT_8302.AV_0#",
+            "FT_8306A.AV_0#",
+            "AIR_8301A.AV_0#",
+            "FT_8306B.AV_0#",
+            "AIR_8301B.AV_0#",
+            "YFJ3_AI.AV_0#",
+            "YFJ3_ZD1.AV_0#",
+            "YFJ3_ZD2.AV_0#",
+            "SXLTCYZ.AV_0#",
+            "SXLTCYY.AV_0#",
+            "ZCLCCY.AV_0#",
+            "YCLCCY.AV_0#",
+            "YJJWSLL.AV_0#",
+            "ZZQBCHLL.AV_0#",
+            "TE_8332A.AV_0#"
+          ],
+          "repository_header": [
+            "date",
+            "PT_8313A.AV_0#",
+            "PT_8313B.AV_0#",
+            "PT_8313C.AV_0#",
+            "PT_8313D.AV_0#",
+            "PT_8313E.AV_0#",
+            "PT_8313F.AV_0#",
+            "PTCA_8322A.AV_0#",
+            "PTCA_8324.AV_0#",
+            "TE_8319A.AV_0#",
+            "TE_8319B.AV_0#",
+            "TE_8313B.AV_0#",
+            "TE_8303.AV_0#",
+            "TE_8304.AV_0#",
+            "TV_8329ZC.AV_0#",
+            "FT_8301.AV_0#",
+            "FT_8302.AV_0#",
+            "FT_8306A.AV_0#",
+            "AIR_8301A.AV_0#",
+            "FT_8306B.AV_0#",
+            "AIR_8301B.AV_0#",
+            "YFJ3_AI.AV_0#",
+            "YFJ3_ZD1.AV_0#",
+            "YFJ3_ZD2.AV_0#",
+            "SXLTCYZ.AV_0#",
+            "SXLTCYY.AV_0#",
+            "ZCLCCY.AV_0#",
+            "YCLCCY.AV_0#",
+            "YJJWSLL.AV_0#",
+            "ZZQBCHLL.AV_0#",
+            "TE_8332A.AV_0#"
+          ]
+        },
+        {
+          "name": "__MACOSX/._xinan_completed_data.csv",
+          "size": 176,
+          "sha256": "e3fc93ccfd638c4cf9f1f9ba048b32fad35507a56df1eba826f413c5a1c5f87e"
+        }
+      ],
+      "download_matches_figshare_md5": true
+    },
+    {
+      "id": 53975393,
+      "name": "xinan_uncompleted_data.csv.zip",
+      "size": 5516334,
+      "download_url": "https://ndownloader.figshare.com/files/53975393",
+      "supplied_md5": "98f4ef127b2d2aa181e115deb96a8073",
+      "computed_md5": "98f4ef127b2d2aa181e115deb96a8073",
+      "sha256": "1d71829dab7f57b19a7609909a6fee2c5ef4a58863372b609065d99ada398a20",
+      "members": [
+        {
+          "name": "xinan_uncompleted_data.csv",
+          "size": 19373034,
+          "sha256": "195b5e6e9b1b7c01613eb00f1f684e61aa237938239454dd7a00d86dd9cfdab0",
+          "repository_path": "data/chinese_boiler_dataset/data.csv",
+          "repository_blob_sha256": "195b5e6e9b1b7c01613eb00f1f684e61aa237938239454dd7a00d86dd9cfdab0",
+          "byte_identical": true,
+          "csv_fields_identical": true,
+          "source_rows_including_header": 86401,
+          "repository_rows_including_header": 86401,
+          "source_header": [
+            "date",
+            "PT_8313A.AV_0#",
+            "PT_8313B.AV_0#",
+            "PT_8313C.AV_0#",
+            "PT_8313D.AV_0#",
+            "PT_8313E.AV_0#",
+            "PT_8313F.AV_0#",
+            "PTCA_8322A.AV_0#",
+            "PTCA_8324.AV_0#",
+            "TE_8319A.AV_0#",
+            "TE_8319B.AV_0#",
+            "TE_8313B.AV_0#",
+            "TE_8303.AV_0#",
+            "TE_8304.AV_0#",
+            "TV_8329ZC.AV_0#",
+            "FT_8301.AV_0#",
+            "FT_8302.AV_0#",
+            "FT_8306A.AV_0#",
+            "AIR_8301A.AV_0#",
+            "FT_8306B.AV_0#",
+            "AIR_8301B.AV_0#",
+            "YFJ3_AI.AV_0#",
+            "YFJ3_ZD1.AV_0#",
+            "YFJ3_ZD2.AV_0#",
+            "SXLTCYZ.AV_0#",
+            "SXLTCYY.AV_0#",
+            "ZCLCCY.AV_0#",
+            "YCLCCY.AV_0#",
+            "YJJWSLL.AV_0#",
+            "ZZQBCHLL.AV_0#",
+            "TE_8332A.AV_0#"
+          ],
+          "repository_header": [
+            "date",
+            "PT_8313A.AV_0#",
+            "PT_8313B.AV_0#",
+            "PT_8313C.AV_0#",
+            "PT_8313D.AV_0#",
+            "PT_8313E.AV_0#",
+            "PT_8313F.AV_0#",
+            "PTCA_8322A.AV_0#",
+            "PTCA_8324.AV_0#",
+            "TE_8319A.AV_0#",
+            "TE_8319B.AV_0#",
+            "TE_8313B.AV_0#",
+            "TE_8303.AV_0#",
+            "TE_8304.AV_0#",
+            "TV_8329ZC.AV_0#",
+            "FT_8301.AV_0#",
+            "FT_8302.AV_0#",
+            "FT_8306A.AV_0#",
+            "AIR_8301A.AV_0#",
+            "FT_8306B.AV_0#",
+            "AIR_8301B.AV_0#",
+            "YFJ3_AI.AV_0#",
+            "YFJ3_ZD1.AV_0#",
+            "YFJ3_ZD2.AV_0#",
+            "SXLTCYZ.AV_0#",
+            "SXLTCYY.AV_0#",
+            "ZCLCCY.AV_0#",
+            "YCLCCY.AV_0#",
+            "YJJWSLL.AV_0#",
+            "ZZQBCHLL.AV_0#",
+            "TE_8332A.AV_0#"
+          ]
+        },
+        {
+          "name": "__MACOSX/._xinan_uncompleted_data.csv",
+          "size": 176,
+          "sha256": "68bd4a48016d41ed5c326ef71eb375a4fb24a10e5f47b4fd39e7ce6aa25af03f"
+        }
+      ],
+      "download_matches_figshare_md5": true
+    }
+  ],
+  "retrieved_api_metadata_sha256": "9853087069f4496df7f919e9899bfd36f51858e4591b3aa6d7eba2c7d4234421",
+  "scope": "Figshare v1 source verification; hashes refer to canonical Git blob bytes, before Windows CRLF conversion.",
+  "derived_files": [
+    {
+      "path": "data/chinese_boiler_dataset/derived/boiler_repaired.csv",
+      "sha256": "e4c6078775fc24a72e3c1be4bb36c36902a2d6c30c1358bcba409caadf072f84",
+      "origin": "Historical boiler preprocessing; not synthetic replay data.",
+      "identical_to_completed_source": true
+    },
+    {
+      "path": "data/chinese_boiler_dataset/derived/subset_B.csv",
+      "sha256": "5a0065f9e78bdd81007927d4ae60d027a556f028212adeaf0241644be201f9e2",
+      "origin": "Historical boiler preprocessing; not synthetic replay data.",
+      "identical_to_completed_source": false
+    },
+    {
+      "path": "data/chinese_boiler_dataset/derived/subset_B_1min.csv",
+      "sha256": "d5b36e1da418e52d4a61631353c29bd2d67870423c90db5c9a65ea06a85838c4",
+      "origin": "Historical boiler preprocessing; not synthetic replay data.",
+      "identical_to_completed_source": false
+    },
+    {
+      "path": "data/chinese_boiler_dataset/derived/subset_B_30s.csv",
+      "sha256": "311a089daa0ddc43f65149b085dfaa998054c4048ce917c7dd0ef484664aeca7",
+      "origin": "Historical boiler preprocessing; not synthetic replay data.",
+      "identical_to_completed_source": false
+    },
+    {
+      "path": "data/chinese_boiler_dataset/derived/subset_B_raw.csv",
+      "sha256": "5a0065f9e78bdd81007927d4ae60d027a556f028212adeaf0241644be201f9e2",
+      "origin": "Historical boiler preprocessing; not synthetic replay data.",
+      "identical_to_completed_source": false
+    },
+    {
+      "path": "data/chinese_boiler_dataset/derived/subset_C.csv",
+      "sha256": "06dab5a2464609fe45f3d64c8ffa1834a66fb508df2ea3f99d3627da49d27d04",
+      "origin": "Historical boiler preprocessing; not synthetic replay data.",
+      "identical_to_completed_source": false
+    }
+  ],
+  "column_reference": {
+    "path": "data/chinese_boiler_dataset/columns.csv",
+    "origin": "Generated from the CC0 raw CSV header for version 0.1.0; preserves the historical table schema.",
+    "sha256": "15adf4d532c0ff28627d6a0d10b128541d20e80eac84b42bd8505088fe67f197",
+    "physical_meanings_reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12052967/#Tab1",
+    "historical_note": "Replaces transcribed article descriptions; those earlier bytes remain in Git history."
+  },
+  "associated_article": {
+    "doi": "10.1038/s41597-025-05096-4",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12052967/",
+    "license_name": "CC BY-NC-ND 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+    "figure_3": {
+      "former_path": "data/chinese_boiler_dataset/41597_2025_5096_Fig3_HTML.png",
+      "present_in_release_tree": false,
+      "present_in_git_history": true
+    },
+    "scope": "Separate from the Figshare dataset licence. No Git history rewrite or relicensing of article materials."
+  }
+}

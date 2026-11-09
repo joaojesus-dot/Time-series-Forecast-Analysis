@@ -1,0 +1,47 @@
+{
+  "completed_optimizer_steps": 5000,
+  "family": "mlp",
+  "fit_seconds": 47.84120810002787,
+  "name": "mlp_16",
+  "prediction_seconds_p50": 0.022553800023160875,
+  "prediction_seconds_p95": 0.03784145998070014,
+  "prediction_seconds_total": 8.376923699863255,
+  "settings": {
+    "accelerator": "cpu",
+    "batch_size": 1,
+    "dataloader_kwargs": {
+      "num_workers": 0,
+      "pin_memory": false
+    },
+    "deterministic": true,
+    "devices": 1,
+    "enable_checkpointing": false,
+    "enable_model_summary": false,
+    "enable_progress_bar": false,
+    "hidden_size": 16,
+    "historical_variant": "neuralforecast_2_hidden_fixed_16",
+    "inference_windows_batch_size": 128,
+    "learning_rate": 0.01,
+    "logger": false,
+    "max_steps": 5000,
+    "min_steps": 5000,
+    "num_layers": 2,
+    "num_lr_decays": 0,
+    "precision": "32-true",
+    "random_seed": 42,
+    "scaler_type": "identity",
+    "val_check_steps": 5000,
+    "windows_batch_size": 128
+  },
+  "train_center_c": 537.5095163277778,
+  "train_scale_c": 0.871163233166289,
+  "training_last_timestamp": "2026-01-01T02:59:30+00:00",
+  "training_rows": 360,
+  "training_sha256": "cb19e993c122aeaaf09c401f254cf8ef968bb0c5da610ef6b276354341018699",
+  "warnings": [
+    "The 'predict_dataloader' does not have many workers which may be a bottleneck. Consider increasing the value of the `num_workers` argument` to `num_workers=7` in the `DataLoader` to improve performance.",
+    "The 'train_dataloader' does not have many workers which may be a bottleneck. Consider increasing the value of the `num_workers` argument` to `num_workers=7` in the `DataLoader` to improve performance.",
+    "The 'val_dataloader' does not have many workers which may be a bottleneck. Consider increasing the value of the `num_workers` argument` to `num_workers=7` in the `DataLoader` to improve performance.",
+    "`isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead."
+  ]
+}

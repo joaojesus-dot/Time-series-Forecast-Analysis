@@ -1,0 +1,19 @@
+{
+  "completed_optimizer_steps": 0,
+  "family": "holt",
+  "fit_seconds": 5.659996531903744e-05,
+  "name": "holt",
+  "prediction_seconds_p50": 0.00033169996459037066,
+  "prediction_seconds_p95": 0.000730860000476241,
+  "prediction_seconds_total": 0.12432490027276799,
+  "settings": {
+    "alpha": 0.5,
+    "beta": 0.1
+  },
+  "train_center_c": 537.5095163277778,
+  "train_scale_c": 0.871163233166289,
+  "training_last_timestamp": "2026-01-01T02:59:30+00:00",
+  "training_rows": 360,
+  "training_sha256": "cb19e993c122aeaaf09c401f254cf8ef968bb0c5da610ef6b276354341018699",
+  "warnings": []
+}

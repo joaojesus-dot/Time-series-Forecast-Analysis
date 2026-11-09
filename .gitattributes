@@ -1,0 +1,8 @@
+# Preserve the generator's bytes and its artifact manifests on every checkout.
+/examples/cpu_replay/** -text whitespace=cr-at-eol
+/examples/cpu_model_comparison/** -text whitespace=cr-at-eol
+
+# Keep the new executable source identical across clean checkouts.
+/industrial_replay/*.py text eol=lf
+/tests/test_cpu_replay.py text eol=lf
+/tests/test_cpu_model_comparison.py text eol=lf

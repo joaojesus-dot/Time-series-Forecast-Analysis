@@ -1,0 +1,2 @@
+event_id,start_at,end_at,description
+synthetic-step-01,2026-01-01T05:00:00Z,2026-01-01T05:15:00Z,Fictional +9 C step; no physical fault or advance warning implied.

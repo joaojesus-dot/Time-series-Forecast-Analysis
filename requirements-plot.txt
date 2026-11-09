@@ -1,0 +1,2 @@
+# Optional figure only; the replay and tests require no third-party packages.
+matplotlib==3.10.8

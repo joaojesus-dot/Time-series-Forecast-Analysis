@@ -1,0 +1,29 @@
+{
+  "completed_optimizer_steps": 0,
+  "family": "arima",
+  "fit_seconds": 0.030170799989718944,
+  "name": "arima",
+  "prediction_seconds_p50": 0.001601099967956543,
+  "prediction_seconds_p95": 0.003283899999223648,
+  "prediction_seconds_total": 0.6150080996449105,
+  "settings": {
+    "method": "CSS-ML",
+    "order": [
+      1,
+      0,
+      1
+    ],
+    "season_length": 1,
+    "seasonal_order": [
+      0,
+      0,
+      0
+    ]
+  },
+  "train_center_c": 537.5095163277778,
+  "train_scale_c": 0.871163233166289,
+  "training_last_timestamp": "2026-01-01T02:59:30+00:00",
+  "training_rows": 360,
+  "training_sha256": "cb19e993c122aeaaf09c401f254cf8ef968bb0c5da610ef6b276354341018699",
+  "warnings": []
+}

@@ -1,0 +1,186 @@
+{
+  "arima": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "auto_ets": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "holt": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "lstm_1": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "lstm_2": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "mlp_16": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "mlp_6": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ],
+  "ses": [
+    {
+      "at": "2026-01-01T04:40:00+00:00",
+      "case": "normal",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:02:30+00:00",
+      "case": "event",
+      "forecast_available": true,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    },
+    {
+      "at": "2026-01-01T05:36:30+00:00",
+      "case": "gap",
+      "forecast_available": false,
+      "unchanged_with_future_mutation": true,
+      "unchanged_with_truncated_prefix": true
+    }
+  ]
+}

@@ -1,0 +1,181 @@
+[
+  {
+    "name": "arima",
+    "family": "arima",
+    "settings": {
+      "order": [
+        1,
+        0,
+        1
+      ],
+      "seasonal_order": [
+        0,
+        0,
+        0
+      ],
+      "season_length": 1,
+      "method": "CSS-ML"
+    }
+  },
+  {
+    "name": "ses",
+    "family": "ses",
+    "settings": {
+      "alpha": 0.5
+    }
+  },
+  {
+    "name": "holt",
+    "family": "holt",
+    "settings": {
+      "alpha": 0.5,
+      "beta": 0.1
+    }
+  },
+  {
+    "name": "auto_ets",
+    "family": "auto_ets",
+    "settings": {
+      "model": "ZZN",
+      "season_length": 1
+    }
+  },
+  {
+    "name": "mlp_6",
+    "family": "mlp",
+    "settings": {
+      "max_steps": 5000,
+      "min_steps": 5000,
+      "batch_size": 1,
+      "windows_batch_size": 128,
+      "inference_windows_batch_size": 128,
+      "accelerator": "cpu",
+      "devices": 1,
+      "precision": "32-true",
+      "random_seed": 42,
+      "scaler_type": "identity",
+      "deterministic": true,
+      "dataloader_kwargs": {
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "logger": false,
+      "enable_checkpointing": false,
+      "enable_model_summary": false,
+      "enable_progress_bar": false,
+      "val_check_steps": 5000,
+      "num_lr_decays": 0,
+      "num_layers": 2,
+      "hidden_size": 6,
+      "learning_rate": 0.01,
+      "historical_variant": "neuralforecast_2_hidden_match_lookback"
+    }
+  },
+  {
+    "name": "mlp_16",
+    "family": "mlp",
+    "settings": {
+      "max_steps": 5000,
+      "min_steps": 5000,
+      "batch_size": 1,
+      "windows_batch_size": 128,
+      "inference_windows_batch_size": 128,
+      "accelerator": "cpu",
+      "devices": 1,
+      "precision": "32-true",
+      "random_seed": 42,
+      "scaler_type": "identity",
+      "deterministic": true,
+      "dataloader_kwargs": {
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "logger": false,
+      "enable_checkpointing": false,
+      "enable_model_summary": false,
+      "enable_progress_bar": false,
+      "val_check_steps": 5000,
+      "num_lr_decays": 0,
+      "num_layers": 2,
+      "hidden_size": 16,
+      "learning_rate": 0.01,
+      "historical_variant": "neuralforecast_2_hidden_fixed_16"
+    }
+  },
+  {
+    "name": "lstm_1",
+    "family": "lstm",
+    "settings": {
+      "max_steps": 5000,
+      "min_steps": 5000,
+      "batch_size": 1,
+      "windows_batch_size": 128,
+      "inference_windows_batch_size": 128,
+      "accelerator": "cpu",
+      "devices": 1,
+      "precision": "32-true",
+      "random_seed": 42,
+      "scaler_type": "identity",
+      "deterministic": true,
+      "dataloader_kwargs": {
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "logger": false,
+      "enable_checkpointing": false,
+      "enable_model_summary": false,
+      "enable_progress_bar": false,
+      "val_check_steps": 5000,
+      "num_lr_decays": 0,
+      "h_train": 1,
+      "encoder_n_layers": 1,
+      "encoder_hidden_size": 6,
+      "encoder_bias": true,
+      "encoder_dropout": 0.0,
+      "decoder_hidden_size": 6,
+      "decoder_layers": 1,
+      "exclude_insample_y": false,
+      "recurrent": false,
+      "learning_rate": 0.01,
+      "historical_variant": "neuralforecast_lstm_1_layer_match_lookback"
+    }
+  },
+  {
+    "name": "lstm_2",
+    "family": "lstm",
+    "settings": {
+      "max_steps": 5000,
+      "min_steps": 5000,
+      "batch_size": 1,
+      "windows_batch_size": 128,
+      "inference_windows_batch_size": 128,
+      "accelerator": "cpu",
+      "devices": 1,
+      "precision": "32-true",
+      "random_seed": 42,
+      "scaler_type": "identity",
+      "deterministic": true,
+      "dataloader_kwargs": {
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "logger": false,
+      "enable_checkpointing": false,
+      "enable_model_summary": false,
+      "enable_progress_bar": false,
+      "val_check_steps": 5000,
+      "num_lr_decays": 0,
+      "h_train": 1,
+      "encoder_n_layers": 2,
+      "encoder_hidden_size": 6,
+      "encoder_bias": true,
+      "encoder_dropout": 0.0,
+      "decoder_hidden_size": 6,
+      "decoder_layers": 2,
+      "exclude_insample_y": false,
+      "recurrent": false,
+      "learning_rate": 0.01,
+      "historical_variant": "neuralforecast_lstm_2_layers_match_lookback"
+    }
+  }
+]

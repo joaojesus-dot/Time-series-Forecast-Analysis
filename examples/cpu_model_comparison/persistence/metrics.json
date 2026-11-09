@@ -1,0 +1,48 @@
+{
+  "alert_episodes": 2,
+  "calibration_pairs": 174,
+  "data": "wholly_synthetic",
+  "detection_delays_seconds": [
+    30.0
+  ],
+  "detector_coverage": 0.9111111111111111,
+  "detector_evaluable_slots": 164,
+  "events_detected": 1,
+  "events_total": 1,
+  "false_alert_episodes": 1,
+  "false_alert_episodes_per_normal_hour": 0.8955223880597015,
+  "limitations": [
+    "One constructed episode; no estimate of real-world fault detection performance.",
+    "Persistence adapts to the new level and can alert again on recovery.",
+    "The 15-minute event-onset risk model is not implemented.",
+    "Historical ARIMA, ETS, MLP and LSTM experiments have not been rerun here."
+  ],
+  "missing_observation_slots": 6,
+  "model": "persistence",
+  "normal_evaluable_hours": 1.1166666666666667,
+  "protocol": {
+    "horizon_seconds": 180,
+    "minimum_threshold_c": 0.5,
+    "required_exceedances": 2,
+    "step_seconds": 30,
+    "threshold_quantile": 0.995,
+    "train_end": "2026-01-01T03:00:00Z",
+    "validation_end": "2026-01-01T04:30:00Z",
+    "window_size": 3
+  },
+  "test_forecast_coverage": 0.9310344827586207,
+  "test_forecast_pairs": 162,
+  "test_mae_c": 0.8652317407407353,
+  "test_possible_within_block_pairs": 174,
+  "test_slots": 180,
+  "test_status_counts": {
+    "missing_forecast": 6,
+    "missing_observation": 6,
+    "ok": 164,
+    "warming_up": 4
+  },
+  "threshold_available_at": "2026-01-01T04:30:00Z",
+  "threshold_c": 0.6825619999999617,
+  "training_mae_c": 0.21852441242937964,
+  "unit": "degrees_Celsius"
+}

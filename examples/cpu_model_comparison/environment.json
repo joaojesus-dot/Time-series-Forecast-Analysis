@@ -1,0 +1,23 @@
+{
+  "comparison_wall_seconds": 322.5072985999868,
+  "device": "cpu",
+  "legacy_sources_sha256": {
+    "python_scripts/config/boiler_forecasting.json": "7e48e2917452f38d863cf5300dc14af217168922df7f26930cf953045aaec4dd",
+    "python_scripts/models/arimax/arima.py": "7d876d88b3b9d0ad4652667134532a8586b66fc7b158d9a6c8be6e7e9008d98a",
+    "python_scripts/models/ets/__init__.py": "3b2dd19e02a16873cb1df7495a0a5efd8822bc17212372e89b17396439527599",
+    "python_scripts/models/lstm/__init__.py": "0cee9d96b595df5c2b01bac882c2c49dabfb161f9519bbf1f6ba9be5a1b5529c",
+    "python_scripts/models/mlp/__init__.py": "ada5268a18fd2c5545c6444b14d658ed8bd9d18fd4994467fd490f52ff66300f"
+  },
+  "packages": {
+    "neuralforecast": "3.1.7",
+    "numpy": "2.4.4",
+    "pandas": "2.3.3",
+    "pytorch-lightning": "2.6.1",
+    "scipy": "1.15.3",
+    "statsforecast": "2.0.3",
+    "torch": "2.11.0+cpu"
+  },
+  "torch_cuda_build": null,
+  "torch_threads": 1,
+  "torch_version": "2.11.0+cpu"
+}

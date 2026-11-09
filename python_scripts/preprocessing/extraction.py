@@ -19,7 +19,7 @@ def build_boiler_quality_summary(folder: Path) -> dict[str, Any]:
     changed_cells = (raw_frame.ne(repaired_source_frame) & ~(raw_frame.isna() & repaired_source_frame.isna())).sum().sum()
 
     return {
-        "sources": ["data.csv", "data_AutoReg.csv", "columns.csv", "41597_2025_5096_Fig3_HTML.png"],
+        "sources": ["data.csv", "data_AutoReg.csv", "columns.csv", "PROVENANCE.json"],
         "rows": len(raw_frame),
         "timestamp_column": "date",
         "time_range_start": timestamps.min(),
