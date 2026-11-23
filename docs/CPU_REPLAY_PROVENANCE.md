@@ -25,7 +25,17 @@ analysis course. The replay, CPU integration, tests, release documentation and
 provenance checks were developed with OpenAI Codex assistance in November 2026.
 This attribution does not transfer authorship of upstream data, paper content,
 or scientific libraries to the project author. Dependencies retain their own
-licences and notices. No repository-wide code licence has been inferred or added.
+licences and notices.
+
+## Code licensing update: 23 November 2026
+
+The original project source code and accompanying project-authored
+documentation are now explicitly licensed under the [MIT License](../LICENSE)
+by João Jesus. This grant is separate from the dataset and article licences;
+it does not relicense third-party materials or older copies of them in Git
+history. See [licence scope and third-party notices](../THIRD_PARTY_NOTICES.md).
+The data verification and experiment evidence dated 9 November above are
+unchanged by this licensing update.
 
 ## Historical boiler dataset: CC0, independently verified
 

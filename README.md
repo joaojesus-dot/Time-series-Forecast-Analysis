@@ -9,6 +9,13 @@ Project author: **João Jesus**. The historical study originated in a time-serie
 analysis course. The replay and CPU integration were developed with assistance
 from OpenAI Codex in November 2026. Version: **0.1.0**.
 
+## Licence
+
+Original project code and accompanying project-authored documentation are
+licensed under the [MIT License](LICENSE). Copyright (c) 2026 João Jesus.
+External data, article materials and dependencies retain their own terms;
+see [licence scope and third-party notices](THIRD_PARTY_NOTICES.md).
+
 ## Quick start: no dependencies
 
 Requires Python 3.12. From the repository root:
@@ -153,8 +160,9 @@ contain it. No history has been rewritten. See the scoped
 [dataset verification](data/chinese_boiler_dataset/PROVENANCE.json).
 
 `python_scripts/` and the older boiler outputs retain the historical experiment
-work. Those full grids have not been rerun for this release. No repository-wide
-code licence is inferred from the dataset's CC0 designation.
+work. Those full grids have not been rerun for this release. The original
+project code is licensed separately under MIT; the dataset's CC0 designation
+does not determine the code or article licences.
 
 One constructed event establishes reproducible execution and causal ordering.
 It does not establish physical failure detection, calibrated probabilities, or
