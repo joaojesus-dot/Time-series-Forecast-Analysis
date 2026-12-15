@@ -1,0 +1,29 @@
+name: Package Boiler Forecast Lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.15'
+          enable-cache: false
+      - name: Build and verify Windows package
+        shell: pwsh
+        run: ./desktop/Build-Package.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'boiler-release')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoilerForecastLab-win-x64
+          path: ${{ runner.temp }}/boiler-release/BoilerForecastLab-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0

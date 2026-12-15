@@ -528,7 +528,13 @@ def build_exponential_smoothing_candidate_fit_plan(
     smoothing_config: dict[str, Any],
 ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     variants = exponential_smoothing_fit_variants(smoothing_config)
-    plan = [(candidate, variant) for candidate in candidate_specs for variant in variants]
+    selected_variant = smoothing_config.get("experiment_variant")
+    plan = [
+        (candidate, variant) for candidate in candidate_specs for variant in variants
+        if selected_variant is None or variant["name"] == selected_variant
+    ]
+    if selected_variant is not None and len(plan) != 1:
+        raise ValueError("An ETS experiment requires exactly one available fit.")
     return sorted(
         plan,
         key=lambda item: (

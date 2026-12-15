@@ -93,8 +93,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def main() -> int:
-    args = parse_args()
+def main(argv: list[str] | None = None, *, policy: dict | None = None) -> int:
+    args = parse_args(argv)
     log_step("Starting orchestrator.")
     dataset_name = "chinese_boiler_dataset"
     dataset_data_dir = args.data_dir / dataset_name
@@ -111,7 +111,7 @@ def main() -> int:
         return 0
 
     # Resolve the selected stage before choosing which input files and output paths it uses.
-    forecasting_config = load_forecasting_config(args)
+    forecasting_config = policy if policy is not None else load_forecasting_config(args)
     stage_output = resolve_current_stage_output(current_output, forecasting_config, args.skip_forecasting)
     output_paths = forecasting_output_paths(stage_output, forecasting_config)
     status_path = current_output / "run_status.txt"

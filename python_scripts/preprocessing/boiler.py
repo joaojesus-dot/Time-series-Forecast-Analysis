@@ -269,7 +269,9 @@ def load_forecasting_inputs(
     if not str(forecasting_config.get("active_stage", "")).startswith("stage_4_") or not isinstance(feature_sets, list):
         feature_sets = []
     return load_derived_forecasting_datasets(
-        derived_data_dir, dataset_prefix, protocol["target_granularities"], timestamp_column,
+        # All candidates use the scaler fitted on the raw chronological training split.
+        derived_data_dir, dataset_prefix, list(dict.fromkeys(["raw", *protocol["target_granularities"]])),
+        timestamp_column,
         additional_dataset_prefixes=[str(feature_set) for feature_set in feature_sets],
     )
 

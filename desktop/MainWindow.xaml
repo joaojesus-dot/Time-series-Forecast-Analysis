@@ -1,0 +1,140 @@
+<Window x:Class="ForecastDesk.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Boiler Forecast Lab" Width="940" Height="660" MinWidth="660" MinHeight="460"
+        Background="#EFF4F2" FontFamily="Segoe UI" FontSize="13"
+        WindowStartupLocation="CenterScreen" Closing="WindowClosing">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#183B38" Padding="16,9">
+            <TextBlock Text="Boiler Forecast Lab" Foreground="White" FontSize="21" FontWeight="SemiBold"/>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="#DCEBE5" Padding="12,7">
+            <TextBlock x:Name="StatusLine" Text="Loading the portfolio results…" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        </Border>
+        <TabControl x:Name="WorkspaceTabs" Margin="12" Background="White" BorderBrush="{StaticResource Line}">
+                <TabItem Header="Results">
+                    <Grid Margin="14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Refresh" Click="RefreshClicked"/>
+                            <ComboBox x:Name="HistoryPicker" DisplayMemberPath="Title" SelectionChanged="HistoryChanged"
+                                      AutomationProperties.Name="Saved execution"/>
+                        </DockPanel>
+                        <TextBlock x:Name="RunDetails" Grid.Row="1" Style="{StaticResource Small}" Margin="0,0,0,10"/>
+                        <TabControl Grid.Row="2">
+                            <TabItem Header="Plots">
+                                <Grid Margin="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="186"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ListBox x:Name="Charts" Margin="0,0,12,0" DisplayMemberPath="Name"
+                                             SelectionChanged="ChartChanged" AutomationProperties.Name="Plots"/>
+                                    <Border Grid.Column="1" Background="#F8FAF9" BorderBrush="{StaticResource Line}"
+                                            BorderThickness="1" Padding="7">
+                                        <Image x:Name="ChartPreview" Stretch="Uniform" AutomationProperties.Name="Selected plot"/>
+                                    </Border>
+                                </Grid>
+                            </TabItem>
+                            <TabItem Header="Reports">
+                                <Grid Margin="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="186"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ListBox x:Name="Reports" Margin="0,0,12,0" DisplayMemberPath="Name"
+                                             SelectionChanged="ReportChanged" AutomationProperties.Name="Markdown reports"/>
+                                    <FlowDocumentScrollViewer x:Name="ReportPreview" Grid.Column="1" Padding="12"
+                                                              VerticalScrollBarVisibility="Auto"
+                                                              AutomationProperties.Name="Selected report"/>
+                                </Grid>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                </TabItem>
+                <TabItem x:Name="RunTab" Header="Run">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="16,12" MaxWidth="520">
+                            <TextBlock Style="{StaticResource Section}" Text="Run an experiment"/>
+                            <TextBlock Text="Stage" Margin="0,10,0,0"/>
+                            <ComboBox x:Name="StagePicker" DisplayMemberPath="Label" SelectionChanged="StageChanged"
+                                      AutomationProperties.Name="Stage"/>
+                            <TextBlock x:Name="ProtocolNote" Style="{StaticResource Small}" Margin="0,0,0,8"/>
+                            <Border x:Name="RunStatusPanel" Background="#EDF6F2" Padding="10,8"
+                                    CornerRadius="4" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock x:Name="RunStatus" Text="Choose a stage to load its settings."
+                                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                    <ProgressBar x:Name="RunProgress" Height="5" Margin="0,7,0,0" Visibility="Collapsed"
+                                                 Foreground="{StaticResource Accent}" AutomationProperties.Name="Run progress"/>
+                                    <Button x:Name="RunLogButton" Content="View live log" Click="OpenLiveLog"
+                                            HorizontalAlignment="Left" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="Run name"/>
+                            <TextBox x:Name="RunName" MaxLength="80" TextChanged="RunNameChanged"
+                                     AutomationProperties.Name="Run name" Margin="0,4,0,10"/>
+                            <UniformGrid x:Name="Parameters" Columns="2"/>
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button x:Name="RunButton" Content="Run one configuration" Style="{StaticResource Primary}"
+                                        Click="StartClicked" IsEnabled="False"/>
+                                <Button x:Name="CancelButton" Content="Cancel" Click="CancelClicked" IsEnabled="False"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem x:Name="LogTab" Header="Live log">
+                    <TextBox x:Name="LiveLog" Margin="12" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas"
+                             FontSize="12" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Execution log"/>
+                </TabItem>
+                <TabItem Header="Compare">
+                    <Grid Margin="14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="ComparisonNote" Style="{StaticResource Small}" Margin="0,0,0,10"/>
+                        <Border x:Name="CompareEmpty" Grid.Row="1" Grid.RowSpan="2" Padding="16,12"
+                                Background="#EDF6F2" CornerRadius="4" VerticalAlignment="Top">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Section}" Text="Compare experiments"/>
+                                <TextBlock x:Name="CompareEmptyText" TextWrapping="Wrap" Margin="0,6,0,5"
+                                           Text="Complete two experiments to compare their scores."/>
+                                <Button Content="Go to Run" HorizontalAlignment="Left" Click="OpenRun"/>
+                            </StackPanel>
+                        </Border>
+                        <Grid x:Name="CompareSelection" Grid.Row="1" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="CompareLeft" DisplayMemberPath="Title" Margin="0,0,7,8"
+                                      SelectionChanged="ComparisonChanged" AutomationProperties.Name="First experiment"/>
+                            <ComboBox x:Name="CompareRight" Grid.Column="1" DisplayMemberPath="Title" Margin="7,0,0,8"
+                                      SelectionChanged="ComparisonChanged" AutomationProperties.Name="Second experiment"/>
+                        </Grid>
+                        <Grid x:Name="CompareDetails" Grid.Row="2" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="LeftDetails" TextWrapping="Wrap" Margin="0,0,8,10"/>
+                            <TextBlock x:Name="RightDetails" Grid.Column="1" TextWrapping="Wrap" Margin="8,0,0,10"/>
+                            <Image x:Name="LeftChart" Grid.Row="1" Stretch="Uniform" Margin="0,0,8,0"/>
+                            <Image x:Name="RightChart" Grid.Row="1" Grid.Column="1" Stretch="Uniform" Margin="8,0,0,0"/>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>
