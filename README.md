@@ -1,131 +1,69 @@
-# Industrial time-series forecasting and replay
+# Forecasting furnace temperature three minutes ahead
 
-This project studies forecasts of an industrial boiler temperature. Stage 5
-replays the derived readings in timestamp order using three-minute persistence.
-The forecast for each target time can be checked against the reading that
-arrived later.
+**Could a temperature forecast give an industrial boiler operator time to assess a rising trend before a protection system intervenes?** This case study uses public boiler telemetry to explore that question. The forecast target is the temperature in the upper-right part of the furnace chamber, sensor `TE_8313B.AV_0#`. [Dataset variable definitions](https://pmc.ncbi.nlm.nih.gov/articles/PMC12052967/#Tab1)
 
-Project author: **João Jesus**. The historical forecasting work originated in a
-time-series analysis course. The replay extension was developed with assistance
-from OpenAI Codex starting on 9 November 2026.
+[Results and evidence](outputs/chinese_boiler_dataset/final/README.md) · [Run the project](#run-the-project)
 
-## Run Stage 5 in VS Code
+## Why three minutes?
 
-1. Open the repository folder and select the forecasting interpreter, normally
-   `.venv-models-cpu`, with **Python: Select Interpreter**. Use Python 3.12 and
-   the dependencies in `requirements-cpu.txt` to recreate that environment.
-2. Open **Tasks: Run Task** and choose **Stage 5 - Boiler Replay**.
-3. Enter the data root containing `chinese_boiler_dataset/derived/subset_B_1min.csv`.
-   Accept `data` for the working copy's own data. To use another local checkout,
-   enter the full path to its `data` folder. If you have the raw files in this
-   checkout, **Stage 0 - Preprocessing** can generate the derived CSV first.
-4. Open `outputs/chinese_boiler_dataset/current/stage_5_replay/report.md` for MAE
-   and coverage. Use the CSVs to inspect individual forecasts and matched readings.
+Automatic protection responds to critical conditions. A forecast could give the operator an earlier indication that the trend warrants attention. I chose **three minutes** as a working assumption for the time a person might need to notice a change and assess the situation. In practice, the available response time depends on the plant and the action required. The experiment evaluates historical forecast accuracy. An operational alarm assessment would require separate evidence on lead time, missed events and false alarms. [HSE guidance on alarm management](https://www.hse.gov.uk/humanfactors/topics/alarm-management.htm)
 
-VS Code runs the same command available at the terminal. From the repository
-root in PowerShell:
+I used a **one-step forecast** to screen preprocessing choices. It predicts the next recorded observation, so its lead time depends on the sampling interval. It spans five seconds in the raw series, 30 seconds in the first aggregated series and a minute in the second. I used the same three-minute horizon across sampling intervals to test the question that mattered for the operating decision. The three-minute comparison evaluated the candidates carried forward from one-step screening. A full three-minute search across preprocessing choices remains future work.
 
-```powershell
-& '.\.venv-models-cpu\Scripts\python.exe' -m python_scripts.orchestrator --replay --data-dir data --output-dir outputs
-```
+## Decisions and findings
 
-`--data-dir` selects the inputs and `--output-dir` selects the root for generated
-artifacts. A missing input produces an error with the expected file path.
-Stage 5 reads the derived CSV directly and uses a baseline with no trainable
-parameters.
-
-To draw the boiler persistence trace and absolute errors after the replay:
-
-```powershell
-& '.\.venv-models-cpu\Scripts\python.exe' -m python_scripts.replay.plots outputs/chinese_boiler_dataset/current/stage_5_replay --boiler
-```
-
-## Read the results
-
-| File | What to look at |
+| Decision | What the run showed |
 | --- | --- |
-| `forecasts.csv` | `issued_at`, `target_at` and the forecast in ?C. The target is 180 seconds after issuance. |
-| `replay.csv` | The observation and forecast matched at `target_at`, the residual `observed_c - forecast_c`, and the availability status. |
-| `report.md` | MAE and coverage across the eligible timestamps. |
-| `manifest.json` | Input and output hashes, time basis, target column, cadence and horizon. |
+| **Prepare the data in chronological order.** Match repaired readings by sensor and timestamp, close each aggregation window before using it, and fit scaling on training data. | Smoothing raised average one-step MAE within each cadence. The candidates taken forward used unsmoothed inputs. [Preprocessing evidence](outputs/chinese_boiler_dataset/final/stage_1_screening/plots/smoothing_and_one_step_mae.png) |
+| **Carry forward one-minute readings with first differencing.** | On that candidate, the MLP's R² went from **0.960** one step ahead to **0.810** three minutes ahead. It had the highest three-minute R² of the three cadence candidates in that baseline comparison. [Horizon comparison](outputs/chinese_boiler_dataset/final/stage_2_horizon_impact/comparison/metrics/horizon_impact_summary.csv) |
+| **Compare model families, then test a model that uses historical sensors.** Use persistence, which carries the latest available reading forward, as a reference. | ARIMA led the univariate review at one minute (**R² 0.838**). On **120 matched three-minute forecasts**, the selected ARIMAX with historical sensor inputs had a scaled MAE of **0.229**, versus **0.271** for persistence. [Univariate results](outputs/chinese_boiler_dataset/final/stage_3_advanced_models/model_comparison/stage3_univariate_model_comparison.md) · [Matched scores](outputs/chinese_boiler_dataset/final/stage_4_multivariate_models/model_comparison/subset_c_arimax_vs_persistence_metrics.csv) |
+| **Make the forecasts traceable in replay.** Record when each forecast was issued and when its target was observed. | Stage 5 evaluated persistence over **7,197 eligible three-minute forecasts**, with **100% coverage** and a **3.28 °C MAE**. This replay covers a broader period and reports errors in physical units. [Replay report](outputs/chinese_boiler_dataset/final/stage_5_replay/report.md) |
 
-The stage configuration lives in [boiler_replay.json](python_scripts/config/boiler_replay.json).
-The timestamp and target columns come from the existing boiler configuration.
-[Forecasting config notes](python_scripts/config/README.md) describe all stages.
+![Observed furnace temperatures and matched ARIMAX and persistence forecasts, with scaled mean absolute errors of 0.229 and 0.271](outputs/chinese_boiler_dataset/final/stage_4_multivariate_models/model_comparison/subset_c_arimax_vs_persistence.png)
 
-## Code layout
+**Conclusion.** One-step accuracy gave an optimistic picture of the three-minute task. The selected ARIMAX with historical sensor inputs beat persistence on the matched sample. These exploratory results use a historical period that also informed model selection. An independent validation would fix the configurations in advance and score both models on the same timestamps in a later period. [Run manifest and evidence](outputs/chinese_boiler_dataset/final/README.md)
 
-- [Orchestrator](python_scripts/orchestrator.py) is the entry point used by the VS Code tasks.
-- [Preprocessing](python_scripts/preprocessing/boiler.py) prepares the boiler data and Stage 0 reports.
-- [Forecasting](python_scripts/forecasting/pipeline.py) runs the selected experiments using the modules under
-  `models/` and saves their outputs.
-- [Plot refresh](python_scripts/plots/refresh.py) reads saved results when a task runs with `--plots-only`.
-  [Offline comparison commands](python_scripts/plots/cli_actions.py) also read saved results. Run
-  `python -m python_scripts.plots --help` to see their inputs. The stage modules draw the figures and
-  [reports](python_scripts/reports) format the corresponding tables and Markdown.
-- The Stage 2 comparison task reads two archived runs and creates comparison artifacts. Its plot-only
-  refresh uses the comparison CSVs already on disk. The historical commands
-  `python -m python_scripts.plots.offline_stage2` and `python -m python_scripts.plots.offline_stage4_lstm`
-  use their own saved result layouts.
-- [Replay stage](python_scripts/replay/stage.py) loads the derived CSV and builds the chronological trace.
-  [ReplayEngine.advance](python_scripts/replay/core.py) settles the forecast due at the current timestamp
-  before issuing the next one.
-  [Replay artifacts](python_scripts/replay/artifacts.py) write the tables and manifest,
-  [replay reports](python_scripts/reports/replay.py) format the metrics, and
-  [Stage 5 plots](python_scripts/plots/stage_5_replay.py) draw the optional figures from saved results.
+## Development timeline
 
-## Optional synthetic replay and model comparison
+1. **Specialisation course in time-series data analysis · Stages 0–4.** I prepared the boiler data, screened preprocessing candidates with a one-step MLP, tested the three-minute horizon, then compared univariate and multivariate models at that horizon.
+2. **Portfolio preparation · Stage 5.** I added offline, timestamp-by-timestamp replay so a reviewer could see what the model knew at issuance, which value it predicted and how that forecast compared with the later observation.
 
-The seeded 30-second example is an offline demonstration of causal replay,
-gaps and a residual-based detector. The standard library is enough to generate
-it. From the repository root:
+## Run the project
+
+- **Inspect the analysis without training.** Open the [eight selected charts and their supporting tables](outputs/chinese_boiler_dataset/final/README.md).
+- **Run from VS Code or the terminal.** The [stage configuration guide](python_scripts/config/README.md) describes the tasks, the input files and the output layout.
+
+<details>
+<summary>Terminal commands for preprocessing and replay</summary>
+
+Use a Python 3.12 environment created from `requirements-cpu.txt`. Run these commands from the repository root in PowerShell.
 
 ```powershell
-& '.\.venv-cpu\Scripts\python.exe' -m python_scripts.replay.demo
+$python = '.\.venv-models-cpu\Scripts\python.exe'
+& $python -m python_scripts.orchestrator --skip-forecasting --data-dir data --output-dir outputs
+& $python -m python_scripts.orchestrator --replay --data-dir data --output-dir outputs
+& $python -m python_scripts.replay.plots outputs/chinese_boiler_dataset/current/stage_5_replay --boiler
 ```
 
-Results appear under `outputs/chinese_boiler_dataset/current/stage_5_replay/synthetic_demo/`.
-The default fictional experiment previously recorded a persistence MAE of
-**0.865232 ?C** across its 162 valid test pairs. Its injected episode and alert
-metrics describe the synthetic test case.
+Stage 0 reads `data.csv` and `data_AutoReg.csv` under `data/chinese_boiler_dataset/`. Skip the first command when the derived `subset_B_1min.csv` is already available in `data/chinese_boiler_dataset/derived/`. The **Stage 0 - Preprocessing** and **Stage 5 - Boiler Replay** VS Code tasks expose the same workflow.
 
-The optional scientific environment compares persistence with the historical
-univariate model families on the same fictional inputs. The following
-commands fit those configurations and render the saved comparison:
+The replay folder contains `forecasts.csv` with the issue and target timestamps, `replay.csv` with matched observations and residuals, plus the report and hash manifest. Add `--forecasting-device cpu` when running the full forecasting stages on a CPU environment.
 
-```powershell
-& '.\.venv-models-cpu\Scripts\python.exe' -m python_scripts.replay.comparison --max-steps 5000
-& '.\.venv-models-cpu\Scripts\python.exe' -m python_scripts.replay.plots outputs/chinese_boiler_dataset/current/stage_5_replay/model_comparison --comparison
-```
+</details>
 
-To render the synthetic example, use the same plotting module with the
-`synthetic_demo` path and omit `--comparison`. The plotting commands need
-Matplotlib. `--summarize-existing` on the comparison command reads the saved
-ledgers using the standard library.
+<details>
+<summary>Code map and synthetic demo</summary>
 
-The standalone CPU demonstration and its original instructions are available in the [v0.1.0 CPU replay release](https://github.com/joaojesus-dot/Time-series-Forecast-Analysis/releases/tag/v0.1.0-cpu-replay).
+The [orchestrator](python_scripts/orchestrator.py) calls [preprocessing](python_scripts/preprocessing/boiler.py) and the [forecasting pipeline](python_scripts/forecasting/pipeline.py). [Models](python_scripts/models), [plots](python_scripts/plots) and [reports](python_scripts/reports) implement the experiments and their outputs. The [replay stage](python_scripts/replay/stage.py) builds the chronological trace.
 
-## Full forecasting runs on CPU
+Run `python -m python_scripts.replay.demo` for the separate synthetic replay. The seeded example exercises missing readings and a residual-based detector on fictional inputs. The optional `python -m python_scripts.replay.comparison --max-steps 5000` command runs the synthetic model comparison in the scientific Python environment.
 
-Add `--forecasting-device cpu` to a forecasting command to run the configured neural
-grid on the CPU environment. The override keeps the candidate list, batch size and
-training-step limits. The smoke-test task serves short execution checks.
-
-## Temporal validation and open evidence
-
-- Stage 0 uses right-labelled aggregation so the timestamp is the close of the bin. Raw observations retain
-  their times and units. The supplied AutoReg repairs are matched by sensor and timestamp. The source paper
-  describes fitting those repairs on preceding readings.
-- The Stage 1–4 tables are exploratory rankings on the original evaluation period. That period informed
-  candidate or model selection. Use later unseen observations and freeze preprocessing, model settings and
-  forecast horizon before scoring a final comparison.
-- Rolling forecasts record their issue times. ARIMAX reconstructs the forecast from observations available
-  by that issue time and aligns lagged sensors by timestamp. Previously saved ARIMAX and ARIMA grid
-  results retain their historical meaning. A new run recomputes incompatible checkpoints.
-- Stage 5 measures error and coverage for persistence. Comparing fitted models on the real boiler still
-  requires issuing forecasts on the same chronological support. The synthetic CPU experiment tests the
-  replay contract separately.
+</details>
 
 ## Data and licence
 
-The project code uses the [MIT License](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) and [dataset provenance](data/chinese_boiler_dataset/PROVENANCE.json) for the boiler data and earlier replay release.
+Project author **João Jesus**. The public boiler dataset is credited to Zhong Cao and colleagues and issued under CC0. [Source dataset](https://doi.org/10.6084/m9.figshare.28868849.v1)
+
+The project code uses the [MIT License](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+The earlier standalone CPU replay remains available at [v0.1.0-cpu-replay](https://github.com/joaojesus-dot/Time-series-Forecast-Analysis/tree/v0.1.0-cpu-replay).
