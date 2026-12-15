@@ -1,0 +1,14 @@
+{
+  "mlp_settings": {
+    "candidate_limit": 1,
+    "learning_rate_limit": 1,
+    "min_steps": 1,
+    "max_steps": 1,
+    "candidate_settings": {},
+    "accelerator": "cpu",
+    "devices": 1
+  },
+  "run_tracking": {
+    "tag": "smoke-test"
+  }
+}

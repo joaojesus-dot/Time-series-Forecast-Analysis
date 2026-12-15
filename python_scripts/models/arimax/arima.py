@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from hashlib import sha256
 from datetime import timedelta
 from multiprocessing import get_context
 from multiprocessing.queues import Queue
@@ -14,9 +15,73 @@ import pandas as pd
 from statsforecast import StatsForecast
 from statsforecast.models import ARIMA
 
-from ..helpers import *  # noqa: F403
+from ..helpers import (
+    _frame_float,
+    actual_values_for_output_scale,
+    add_forecast_metadata,
+    build_candidate_train_test_frames,
+    build_forecast_metric_row,
+    build_inverse_windows_for_dates,
+    build_rolling_persistence_baseline,
+    contiguous_history_at,
+    build_univariate_preparation_candidates,
+    format_duration,
+    output_reconstructed_scaled_value,
+    read_existing_csv_output,
+    index_forecast_observations,
+    reconstruct_neuralforecast_path,
+    rolling_max_windows_for_granularity,
+    rolling_target_positions,
+    scale_original_value,
+    scaled_or_original_values,
+    select_configured_candidate_specs,
+    statsforecast_frequency,
+    steps_for_duration,
+    write_csv_output,
+)
+
+from ..helpers import granularity_run_order as arima_granularity_run_order
+
 
 """Univariate ARIMA grid search and rolling-horizon evaluation."""
+
+ARIMA_RESULT_KEY = ["candidate_label", "model", "evaluation_mode"]
+
+
+def load_arima_checkpoint(
+    output_dir: Path,
+    run_signature: str,
+    write_full_forecasts: bool,
+    *,
+    include_persistence: bool,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    metrics = read_existing_csv_output(output_dir / "arima_metrics.csv")
+    if metrics.empty or not {"evaluation_signature", "fit_status", *ARIMA_RESULT_KEY}.issubset(metrics.columns):
+        return pd.DataFrame(), pd.DataFrame()
+    if not metrics["evaluation_signature"].eq(run_signature).all():
+        return pd.DataFrame(), pd.DataFrame()
+
+    metrics = metrics.loc[metrics["fit_status"].eq("scored")].drop_duplicates(ARIMA_RESULT_KEY, keep="last")
+    forecasts = pd.DataFrame()
+    if write_full_forecasts:
+        forecasts = read_existing_csv_output(output_dir / "arima_forecasts.csv")
+        if forecasts.empty or not {"ds", *ARIMA_RESULT_KEY}.issubset(forecasts.columns):
+            return pd.DataFrame(), pd.DataFrame()
+        forecasts = forecasts.drop_duplicates([*ARIMA_RESULT_KEY, "ds"], keep="last")
+        # A metrics row from an older interrupted write may have no matching forecasts yet.
+        metrics = metrics.merge(forecasts[ARIMA_RESULT_KEY].drop_duplicates(), on=ARIMA_RESULT_KEY)
+
+    if include_persistence:
+        baseline = metrics["model"].eq("Persistence_rolling_horizon")
+        missing_baseline = ~metrics["candidate_label"].isin(metrics.loc[baseline, "candidate_label"])
+        # If a legacy write stopped between the fit and its baseline, retry one fit for that candidate.
+        incomplete = metrics.loc[missing_baseline & metrics["evaluation_mode"].eq("rolling_horizon")]
+        metrics = metrics.drop(index=incomplete.drop_duplicates("candidate_label").index)
+
+    if write_full_forecasts:
+        forecasts = forecasts.merge(metrics[ARIMA_RESULT_KEY], on=ARIMA_RESULT_KEY, validate="many_to_one")
+    return metrics, forecasts
+
 
 def run_univariate_arima_forecasts(
     datasets: dict[str, pd.DataFrame],
@@ -39,13 +104,6 @@ def run_univariate_arima_forecasts(
     output_scale = str(forecasting_policy.get("univariate", {}).get("forecast_output_scale", "original"))
     write_full_forecasts = bool(forecasting_policy.get("write_full_forecasts", False))
     default_timeout_seconds = int(arima_config.get("timeout_seconds_per_fit", 300))
-    if bool(arima_config.get("resume_existing_outputs", False)):
-        existing_metrics = read_existing_csv_output(output_dir / "arima_metrics.csv")
-        if not existing_metrics.empty:
-            metric_rows.extend(existing_metrics.to_dict("records"))
-        existing_forecasts = read_existing_csv_output(output_dir / "arima_forecasts.csv")
-        if not existing_forecasts.empty:
-            forecast_frames.append(existing_forecasts)
     candidate_specs, _scaling_summary, _window_summary = build_univariate_preparation_candidates(
         datasets=datasets,
         target_column=target_column,
@@ -56,6 +114,27 @@ def run_univariate_arima_forecasts(
         timestamp_column=timestamp_column,
     )
     candidate_specs = select_configured_candidate_specs(candidate_specs, arima_config)
+    # Resume only a grid scored with the same data, settings and causal evaluation revision.
+    signature = sha256(repr((2, arima_config, output_scale, write_full_forecasts)).encode())
+    for candidate in candidate_specs:
+        signature.update(repr((candidate["candidate_label"], candidate["horizon_steps"], candidate["scaler_row"])).encode())
+        signature.update(pd.util.hash_pandas_object(candidate["prepared_frame"], index=False).to_numpy().tobytes())
+    run_signature = signature.hexdigest()
+    persistence_baseline_candidates: set[str] = set()
+    resumed_keys: set[tuple[str, str, str]] = set()
+    if arima_config.get("resume_existing_outputs", False):
+        existing_metrics, existing_forecasts = load_arima_checkpoint(
+            output_dir, run_signature, write_full_forecasts,
+            include_persistence=bool(arima_config.get("include_persistence_baseline", False)),
+        )
+        if not existing_metrics.empty:
+            metric_rows.extend(existing_metrics.to_dict("records"))
+            baseline = existing_metrics["model"].eq("Persistence_rolling_horizon")
+            persistence_baseline_candidates.update(existing_metrics.loc[baseline, "candidate_label"])
+            resumed_keys.update(existing_metrics.loc[~baseline, ARIMA_RESULT_KEY].itertuples(index=False, name=None))
+            print(f"[ARIMA] Reusing {len(resumed_keys)} completed fits.", flush=True)
+        if not existing_forecasts.empty:
+            forecast_frames.append(existing_forecasts)
     arima_planning_summary = build_arima_planning_summary(candidate_specs, arima_config)
     if not arima_planning_summary.empty:
         write_csv_output(arima_planning_summary, output_dir / "arima_planning_summary.csv")
@@ -63,7 +142,7 @@ def run_univariate_arima_forecasts(
     evaluation_modes = arima_evaluation_modes(arima_config)
     total_models = len(arima_plan) * len(evaluation_modes)
     completed_models = 0
-    persistence_baseline_candidates: set[str] = set()
+    reused_models = 0
     run_started = perf_counter()
     if total_models:
         timeout_overrides = arima_config.get("timeout_seconds_by_granularity", {})
@@ -91,6 +170,10 @@ def run_univariate_arima_forecasts(
         effective_difference_order = int(candidate["difference_order"]) + int(d_value)
         timeout_seconds = arima_timeout_seconds_for_granularity(arima_config, granularity, default_timeout_seconds)
         for evaluation_mode in evaluation_modes:
+            if (candidate_label, model_alias, evaluation_mode) in resumed_keys:
+                completed_models += 1
+                reused_models += 1
+                continue
             print(
                 f"[ARIMA] Fitting {completed_models + 1}/{total_models}: "
                 f"candidate={candidate_label} order=({p_value},{d_value},{q_value}) "
@@ -136,7 +219,7 @@ def run_univariate_arima_forecasts(
                 completed_models += 1
                 fit_seconds = perf_counter() - fit_started
                 elapsed_seconds = perf_counter() - run_started
-                average_seconds = elapsed_seconds / completed_models
+                average_seconds = elapsed_seconds / (completed_models - reused_models)
                 remaining_seconds = max(total_models - completed_models, 0) * average_seconds
                 print(
                     f"[ARIMA] Failed {completed_models}/{total_models}: "
@@ -175,7 +258,7 @@ def run_univariate_arima_forecasts(
                         "forecast_output_scale": output_scale,
                     }
                 )
-                write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts)
+                write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts, run_signature)
                 continue
             forecast_frame = add_forecast_metadata(
                 forecast_frame,
@@ -212,7 +295,7 @@ def run_univariate_arima_forecasts(
             metric_rows.append(metric_row)
             completed_models += 1
             elapsed_seconds = perf_counter() - run_started
-            average_seconds = elapsed_seconds / completed_models
+            average_seconds = elapsed_seconds / (completed_models - reused_models)
             remaining_seconds = max(total_models - completed_models, 0) * average_seconds
             print(
                 f"[ARIMA] Finished {completed_models}/{total_models}: "
@@ -222,7 +305,7 @@ def run_univariate_arima_forecasts(
                 f"ETA={format_duration(remaining_seconds)}",
                 flush=True,
             )
-            write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts)
+            write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts, run_signature)
             if (
                 bool(arima_config.get("include_persistence_baseline", False))
                 and evaluation_mode == "rolling_horizon"
@@ -269,7 +352,7 @@ def run_univariate_arima_forecasts(
                 persistence_metric["warnings"] = ""
                 persistence_metric["forecast_output_scale"] = output_scale
                 metric_rows.append(persistence_metric)
-                write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts)
+                write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts, run_signature)
 
     if not metric_rows:
         return {
@@ -278,7 +361,7 @@ def run_univariate_arima_forecasts(
         }
 
     forecasts = pd.concat(forecast_frames, ignore_index=True) if forecast_frames else pd.DataFrame()
-    metrics = pd.DataFrame(metric_rows)
+    metrics = pd.DataFrame(metric_rows).assign(evaluation_signature=run_signature)
     sort_columns = [
         column
         for column in ["granularity", "candidate_label", "evaluation_mode", "d", "p", "q", "model"]
@@ -286,7 +369,7 @@ def run_univariate_arima_forecasts(
     ]
     if sort_columns:
         metrics = metrics.sort_values(sort_columns).reset_index(drop=True)
-    write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts)
+    write_arima_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts, run_signature)
     print(
         f"[ARIMA] Completed fixed-order grid: {len(metrics)} scored fits "
         f"in {format_duration(perf_counter() - run_started)}.",
@@ -392,19 +475,22 @@ def forecast_arima_rolling_horizon(
         alias=model_alias,
     )
     forecast_engine = StatsForecast(models=[model], freq=frequency, n_jobs=1)
+    step = pd.to_timedelta(str(candidate["frequency"]))
+    observations = pd.concat([train_frame, test_frame], ignore_index=True)
+    indexed_observations = index_forecast_observations(candidate)
     for target_position in target_positions:
-        cutoff_position = target_position - horizon_steps
-        history_frame = (
-            train_frame
-            if cutoff_position < 0
-            else pd.concat([train_frame, test_frame.iloc[: cutoff_position + 1]], ignore_index=True)
-        )
-        cutoff_date = pd.Timestamp(history_frame["ds"].iloc[-1])
         target_date = pd.Timestamp(test_frame["ds"].iloc[target_position])
+        cutoff_date = target_date - horizon_steps * step
+        history_frame = contiguous_history_at(observations, cutoff_date, step)
+        if len(history_frame) <= max(p_value, q_value, d_value, 1):
+            continue
         with warnings.catch_warnings(record=True) as caught_warnings:
             warnings.simplefilter("always")
             forecast_path = cast(pd.DataFrame, forecast_engine.forecast(df=history_frame, h=horizon_steps))
         warning_messages.update(str(item.message) for item in caught_warnings)
+        expected = pd.date_range(cutoff_date + step, periods=horizon_steps, freq=step)
+        if not pd.DatetimeIndex(forecast_path["ds"]).equals(expected):
+            continue
         predicted_model_values = forecast_path[model_alias].reset_index(drop=True)
         forecast_value, actual_value = reconstruct_neuralforecast_path(
             predicted_model_values=predicted_model_values,
@@ -412,10 +498,11 @@ def forecast_arima_rolling_horizon(
             target_date=target_date,
             candidate=candidate,
             output_scale=output_scale,
+            indexed_observations=indexed_observations,
         )
-        records.append({"ds": target_date, "y": actual_value, "forecast": forecast_value})
+        records.append({"issued_at": cutoff_date, "ds": target_date, "y": actual_value, "forecast": forecast_value})
 
-    evaluated = pd.DataFrame(records)
+    evaluated = pd.DataFrame(records, columns=["issued_at", "ds", "y", "forecast"])
     evaluated.attrs["warning_count"] = len(warning_messages)
     evaluated.attrs["warnings"] = sorted(warning_messages)
     evaluated.attrs["rolling_windows"] = len(records)
@@ -852,11 +939,6 @@ def build_arima_candidate_fit_plan(
         ),
     )
 
-def arima_granularity_run_order(granularity: str) -> int:
-    """Run lighter ARIMA granularities first so raw is evaluated last."""
-    order = {"1min": 0, "30s": 1, "raw": 2}
-    return order.get(granularity, 99)
-
 def build_arima_fit_plan(
     target_granularities: list[str],
     granularity_options: dict[str, str | None],
@@ -878,9 +960,14 @@ def write_arima_partial_outputs(
     metric_rows: list[dict[str, Any]],
     forecast_frames: list[pd.DataFrame],
     write_full_forecasts: bool,
+    run_signature: str,
 ) -> None:
+    if write_full_forecasts and forecast_frames:
+        forecasts = pd.concat(forecast_frames, ignore_index=True)
+        write_csv_output(forecasts, output_dir / "arima_forecasts.csv")
+    # Publish metrics last so a saved fit has its requested forecasts already on disk.
     if metric_rows:
-        metrics = pd.DataFrame(metric_rows)
+        metrics = pd.DataFrame(metric_rows).assign(evaluation_signature=run_signature)
         sort_columns = [
             column
             for column in ["granularity", "candidate_label", "evaluation_mode", "d", "p", "q", "model"]
@@ -889,6 +976,3 @@ def write_arima_partial_outputs(
         if sort_columns:
             metrics = metrics.sort_values(sort_columns).reset_index(drop=True)
         write_csv_output(metrics, output_dir / "arima_metrics.csv")
-    if write_full_forecasts and forecast_frames:
-        forecasts = pd.concat(forecast_frames, ignore_index=True)
-        write_csv_output(forecasts, output_dir / "arima_forecasts.csv")

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """Exponential smoothing model implementation.
 
 This module is responsible for the Stage 3 ETS experiment: SES/Holt manual
@@ -7,7 +5,35 @@ alpha-beta grids, optimized StatsForecast references, rolling 3-minute
 evaluation, persistence baseline, and parameter evidence artifacts.
 """
 
-from ..helpers import *  # noqa: F403
+from __future__ import annotations
+
+from pathlib import Path
+from time import perf_counter
+from typing import Any, cast
+import warnings
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize_scalar
+from statsforecast import StatsForecast
+from statsforecast.models import AutoETS, Holt, SimpleExponentialSmoothingOptimized
+
+from ...forecasting.artifacts import write_csv_output
+from ..helpers import (
+    granularity_run_order,
+    build_candidate_train_test_frames,
+    build_generic_forecast_metric_row,
+    build_rolling_persistence_baseline,
+    contiguous_history_at,
+    build_univariate_preparation_candidates,
+    format_duration,
+    index_forecast_observations,
+    reconstruct_neuralforecast_path,
+    rolling_max_windows_for_granularity,
+    rolling_target_positions,
+    select_configured_candidate_specs,
+)
+
 
 def run_univariate_exponential_smoothing_forecasts(
     datasets: dict[str, pd.DataFrame],
@@ -348,15 +374,15 @@ def forecast_exponential_smoothing_rolling_horizon(
     records = []
     warning_messages: set[str] = set()
     parameter_trace: list[dict[str, float]] = []
+    step = pd.to_timedelta(str(candidate["frequency"]))
+    observations = pd.concat([train_frame, test_frame], ignore_index=True)
+    indexed_observations = index_forecast_observations(candidate)
     for target_position in target_positions:
-        cutoff_position = target_position - horizon_steps
-        history_frame = (
-            train_frame
-            if cutoff_position < 0
-            else pd.concat([train_frame, test_frame.iloc[: cutoff_position + 1]], ignore_index=True)
-        )
-        cutoff_date = pd.Timestamp(history_frame["ds"].iloc[-1])
         target_date = pd.Timestamp(test_frame["ds"].iloc[target_position])
+        cutoff_date = target_date - horizon_steps * step
+        history_frame = contiguous_history_at(observations, cutoff_date, step)
+        if len(history_frame) <= 1:
+            continue
         forecast_path, parameters, warnings_for_window = exponential_smoothing_forecast_path(
             history_frame["y"].to_numpy(dtype=np.float64),
             horizon_steps,
@@ -370,10 +396,11 @@ def forecast_exponential_smoothing_rolling_horizon(
             target_date=target_date,
             candidate=candidate,
             output_scale=output_scale,
+            indexed_observations=indexed_observations,
         )
-        records.append({"ds": target_date, "y": actual_value, "forecast": forecast_value})
+        records.append({"issued_at": cutoff_date, "ds": target_date, "y": actual_value, "forecast": forecast_value})
 
-    evaluated = pd.DataFrame(records)
+    evaluated = pd.DataFrame(records, columns=["issued_at", "ds", "y", "forecast"])
     evaluated.attrs["warning_count"] = len(warning_messages)
     evaluated.attrs["warnings"] = sorted(warning_messages)
     evaluated.attrs["rolling_windows"] = len(records)
@@ -505,7 +532,7 @@ def build_exponential_smoothing_candidate_fit_plan(
     return sorted(
         plan,
         key=lambda item: (
-            arima_granularity_run_order(str(item[0]["granularity"])),
+            granularity_run_order(str(item[0]["granularity"])),
             str(item[0]["candidate_label"]),
             str(item[1]["family"]),
             str(item[1]["name"]),
@@ -654,4 +681,3 @@ def exponential_smoothing_variants(smoothing_config: dict[str, Any]) -> list[dic
             {"name": "auto_ets_nonseasonal", "model": "auto_ets", "ets_model": "ZZN"},
         ]
     return [dict(variant) for variant in variants if isinstance(variant, dict)]
-

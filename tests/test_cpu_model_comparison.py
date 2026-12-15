@@ -7,9 +7,10 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from industrial_replay.compare import paired_errors, summarize
-from industrial_replay.core import Forecast, Protocol, run_experiment, synthetic_sample
-from industrial_replay.legacy_models import FittedForecaster, configure_cpu, historical_specs, history_at, issue_at
+from python_scripts.replay.comparison import paired_errors, summarize
+from python_scripts.replay.core import Forecast, Protocol, run_experiment
+from python_scripts.replay.demo import synthetic_sample
+from python_scripts.models.replay import FittedForecaster, configure_cpu, historical_specs, history_at, issue_at
 
 
 class ComparisonProtocolTests(unittest.TestCase):

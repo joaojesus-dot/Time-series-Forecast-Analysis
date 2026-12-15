@@ -1,20 +1,19 @@
 from __future__ import annotations
 
-import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_scripts"))
-
-from models.arimax import (  # noqa: E402
+from python_scripts.models.arimax import (
     arimax_completed_keys,
     arimax_orders_for_feature_set,
     attach_shifted_arimax_exogenous_features,
+    load_arimax_checkpoint,
 )
-from models.lstm import (  # noqa: E402
+from python_scripts.models.lstm import (
     attach_historical_exogenous_features,
     configured_lstm_model_variants,
     configured_multivariate_feature_sets,
@@ -22,10 +21,58 @@ from models.lstm import (  # noqa: E402
     learning_rates_for_candidate,
     multivariate_lstm_config,
 )
-from orchestrator import apply_forecasting_stage_config, resolve_current_stage_output  # noqa: E402
+from python_scripts.forecasting.artifacts import resolve_current_stage_output
+from python_scripts.forecasting.settings import apply_forecasting_stage_config
 
 
 class ForecastingMultivariateTests(unittest.TestCase):
+    def test_arimax_resumes_only_matching_checkpoint_and_completed_forecasts(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            output = Path(temp_dir)
+            config = {"resume_existing_outputs": True}
+            policy = {"rolling_max_windows": 120}
+            frame = pd.DataFrame({"y": [2.0, 3.0]})
+            candidates = [{
+                "candidate_label": "d1_none_B",
+                "frequency": "1min",
+                "horizon_steps": 3,
+                "exogenous_columns": ["flow"],
+                "scaler_row": {},
+                "prepared_frame": frame,
+            }]
+            paths = [output / "arimax_metrics.csv", output / "arimax_forecasts.csv"]
+            scored = {"feature_set": "B", "candidate_label": "d1_none_B", "model": "ARIMAX_p1_d1_q1"}
+            incomplete = {**scored, "model": "ARIMAX_p2_d1_q1"}
+            metrics = pd.DataFrame([{**scored, "fit_status": "scored"}])
+
+            def write_checkpoint_outputs() -> None:
+                metrics.to_csv(paths[0], index=False)
+                pd.DataFrame([scored, incomplete]).to_csv(paths[1], index=False)
+
+            write_checkpoint_outputs()
+            old_metrics, _ = load_arimax_checkpoint(output, candidates, config, policy, "scaled", True)
+            self.assertTrue(old_metrics.empty)
+
+            write_checkpoint_outputs()
+            same_metrics, forecasts = load_arimax_checkpoint(output, candidates, config, policy, "scaled", True)
+            self.assertEqual(same_metrics["model"].tolist(), [scored["model"]])
+            self.assertEqual(forecasts["model"].tolist(), [scored["model"]])
+
+            changed_policy = {"rolling_max_windows": 30}
+            old_metrics, _ = load_arimax_checkpoint(output, candidates, config, changed_policy, "scaled", True)
+            self.assertTrue(old_metrics.empty)
+            self.assertTrue(all(not path.exists() for path in paths))
+
+            write_checkpoint_outputs()
+            frame.loc[0, "y"] = 20.0
+            old_metrics, _ = load_arimax_checkpoint(output, candidates, config, changed_policy, "scaled", True)
+            self.assertTrue(old_metrics.empty)
+
+            write_checkpoint_outputs()
+            fresh_config = {"resume_existing_outputs": False}
+            old_metrics, _ = load_arimax_checkpoint(output, candidates, fresh_config, changed_policy, "scaled", True)
+            self.assertTrue(old_metrics.empty)
+
     def test_stage4_routes_to_multivariate_lstm_output(self) -> None:
         output = resolve_current_stage_output(
             Path("outputs/chinese_boiler_dataset/current"),

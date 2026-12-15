@@ -1,15 +1,9 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
-
-try:
-    from preprocessing import FeatureSelection
-except ImportError:  # pragma: no cover - package import path
-    from ..preprocessing import FeatureSelection
 
 # Shared markdown/table helpers used by report modules.
 
@@ -92,17 +86,78 @@ def title_case_column(column: str) -> str:
     return column.replace("_", " ").title()
 
 
-__all__ = [
-    "match_selected_candidate_rows",
-    "summarize_metric_group",
-    "dataframe_to_markdown",
-    "flatten_config_to_markdown_table",
-    "flatten_config_dict",
-    "format_markdown_value",
-    "title_case_column",
-    "json",
-    "Path",
-    "Any",
-    "pd",
-    "FeatureSelection",
-]
+
+def forecast_horizon_step_summary(horizon: str) -> str:
+    if horizon == "1step":
+        return "It is one row ahead at each granularity."
+    try:
+        horizon_seconds = pd.Timedelta(horizon).total_seconds()
+    except ValueError:
+        return "Forecast steps depend on each granularity's sampling cadence."
+    cadence_seconds = {"raw": 5.0, "30s": 30.0, "1min": 60.0}
+    step_parts = [
+        f"{granularity}={int(horizon_seconds / cadence)}"
+        for granularity, cadence in cadence_seconds.items()
+        if horizon_seconds >= cadence and horizon_seconds % cadence == 0
+    ]
+    if not step_parts:
+        return "Forecast steps depend on each granularity's sampling cadence."
+    return f"At that horizon, forecast steps are: {', '.join(step_parts)}."
+
+def forecasting_horizon_notes(horizon: str) -> list[str]:
+    if horizon == "1step":
+        return [
+            "- A `1step` horizon is evaluated across the whole test split; it is one row ahead per timestamp, not a single forecast point.",
+            "- Because row duration differs by granularity, raw, 30s, and 1min one-step metrics should not be treated as the same real-time horizon.",
+        ]
+    return [
+        f"- This run uses a common real-time horizon: `{horizon}`.",
+        f"- {forecast_horizon_step_summary(horizon)}",
+    ]
+
+
+def best_metric_rows(frame: pd.DataFrame, group_columns: list[str], metric: str) -> pd.DataFrame:
+    ascending = metric != "r2"
+    tie_columns = [column for column in ["rmse", "mae"] if column in frame.columns and column != metric]
+    sort_columns = group_columns + [metric] + tie_columns
+    sort_ascending = [True] * len(group_columns) + [ascending] + [True] * len(tie_columns)
+    return frame.sort_values(sort_columns, ascending=sort_ascending).groupby(group_columns, as_index=False).head(1)
+
+
+def format_grid_review_markdown_table(frame: pd.DataFrame, columns: list[str]) -> str:
+    if frame.empty:
+        return "_No rows available._"
+    available = [column for column in columns if column in frame.columns]
+    if not available:
+        return "_No matching columns available._"
+    lines = ["| " + " | ".join(available) + " |", "| " + " | ".join(["---"] * len(available)) + " |"]
+    for row in frame[available].to_dict("records"):
+        lines.append("| " + " | ".join(_format_markdown_value(row[column]) for column in available) + " |")
+    return "\n".join(lines)
+
+
+def _format_markdown_value(value: Any) -> str:
+    if pd.isna(value):
+        return ""
+    if isinstance(value, float):
+        return f"{value:.4f}"
+    return str(value)
+
+
+def format_archived_markdown_table(frame: pd.DataFrame) -> str:
+    if frame.empty:
+        return "_No rows available._"
+    display = frame.copy()
+    for column in display.columns:
+        if pd.api.types.is_float_dtype(display[column]):
+            display[column] = display[column].map(lambda value: "" if pd.isna(value) else f"{float(value):.3f}")
+        else:
+            display[column] = display[column].fillna("").astype(str)
+    headers = [str(column).replace("_", " ").title() for column in display.columns]
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join("---" for _ in headers) + " |",
+    ]
+    for row in display.itertuples(index=False):
+        lines.append("| " + " | ".join(str(value) for value in row) + " |")
+    return "\n".join(lines)

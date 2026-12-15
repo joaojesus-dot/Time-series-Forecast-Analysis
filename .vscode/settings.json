@@ -1,0 +1,4 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv-models-cpu",
+  "python-envs.workspaceSearchPaths": ["./.venv", "./.venv-models-cpu", "./.venv-cpu"]
+}

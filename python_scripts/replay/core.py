@@ -8,7 +8,6 @@ issues a new forecast. There is no interpolation, model refit, or network I/O.
 from __future__ import annotations
 
 import math
-import random
 from collections import deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
@@ -78,29 +77,6 @@ class Decision:
     status: str
 
 
-def synthetic_sample(seed: int = 20261109) -> tuple[list[Observation], list[Event]]:
-    """Six fictional hours; the formula and event schedule are fixed in advance.
-
-    None of the parameters are estimated from boiler, AGV, or weather records.
-    The injected step has no precursor, so this is a detection demonstration.
-    """
-    rng = random.Random(seed)
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    observations = []
-    for index in range(720):
-        normal = (537.5 + 1.2 * math.sin(2 * math.pi * index / 180)
-                  + 0.3 * math.sin(2 * math.pi * index / 41)
-                  + rng.uniform(-0.12, 0.12))
-        value = normal + (9.0 if 600 <= index < 630 else 0.0)
-        observations.append(Observation(
-            start + timedelta(seconds=30 * index),
-            None if 672 <= index < 678 else round(value, 6),
-        ))
-    events = [Event("synthetic-step-01", observations[600].at, observations[630].at,
-                    "Fictional +9 C step; no physical fault or advance warning implied.")]
-    return observations, events
-
-
 def regular_grid(observations: Iterable[Observation], step_seconds: int) -> list[Observation]:
     """Insert explicit missing slots; reject duplicates and off-grid timestamps."""
     if step_seconds <= 0:
@@ -127,9 +103,13 @@ def regular_grid(observations: Iterable[Observation], step_seconds: int) -> list
 class ReplayEngine:
     """Stateful processing of one newly arrived observation at a time."""
 
-    def __init__(self, protocol: Protocol, threshold_c: float,
-                 issued_forecasts: dict[datetime, Forecast] | None = None):
-        if not math.isfinite(threshold_c) or threshold_c <= 0:
+    def __init__(
+        self,
+        protocol: Protocol,
+        threshold_c: float | None,
+        issued_forecasts: dict[datetime, Forecast] | None = None,
+    ) -> None:
+        if threshold_c is not None and (not math.isfinite(threshold_c) or threshold_c <= 0):
             raise ValueError("The detector needs a positive finite threshold.")
         self.protocol = protocol
         self.threshold_c = threshold_c
@@ -147,19 +127,31 @@ class ReplayEngine:
         if obs.value_c is not None and not math.isfinite(obs.value_c):
             raise ValueError("Readings must be finite numbers or None.")
         self.previous_at = obs.at
-        matured = self.pending.pop(obs.at, None)
-        residual = (obs.value_c - matured.forecast_c
-                    if obs.value_c is not None and matured is not None else None)
-        enabled = obs.at >= self.protocol.validation_end
-        exceeded = abs(residual) > self.threshold_c if enabled and residual is not None else None
+        # Settle the forecast already due before using the new observation to issue another.
+        decision = self._evaluate_arrival(obs)
+        forecast = self._issue_forecast(obs)
+        if forecast is not None:
+            self.pending[forecast.target_at] = forecast
+        return forecast, decision
+
+    def _evaluate_arrival(self, observation: Observation) -> Decision:
+        matured = self.pending.pop(observation.at, None)
+        residual = None
+        if observation.value_c is not None and matured is not None:
+            residual = observation.value_c - matured.forecast_c
+
+        threshold = self.threshold_c if observation.at >= self.protocol.validation_end else None
+        exceeded = abs(residual) > threshold if threshold is not None and residual is not None else None
         alert = None
-        if obs.value_c is None:
+        if observation.value_c is None:
             status = "missing_observation"
             self.recent.clear()
         elif matured is None:
             status = "missing_forecast"
             self.recent.clear()
-        elif not enabled:
+        elif self.threshold_c is None:
+            status = "ok"
+        elif threshold is None:
             status = "calibration_only"
             self.recent.clear()
         else:
@@ -167,24 +159,36 @@ class ReplayEngine:
             status = "ok" if len(self.recent) == self.protocol.window_size else "warming_up"
             if status == "ok":
                 alert = sum(self.recent) >= self.protocol.required_exceedances
-        decision = Decision(
-            obs.at, matured.issued_at if matured else None, obs.value_c,
-            matured.forecast_c if matured else None, residual,
-            abs(residual) if residual is not None else None,
-            self.threshold_c if enabled else None, exceeded, alert, status,
+
+        return Decision(
+            target_at=observation.at,
+            issued_at=matured.issued_at if matured else None,
+            observed_c=observation.value_c,
+            forecast_c=matured.forecast_c if matured else None,
+            residual_c=residual,
+            abs_error_c=abs(residual) if residual is not None else None,
+            threshold_c=threshold,
+            exceeded=exceeded,
+            alert=alert,
+            status=status,
         )
-        forecast = None
-        if obs.value_c is not None:
-            forecast = (Forecast(obs.at, obs.at + timedelta(seconds=self.protocol.horizon_seconds), obs.value_c)
-                        if self.issued_forecasts is None else self.issued_forecasts.get(obs.at))
-            if forecast is not None:
-                self.pending[forecast.target_at] = forecast
-        return forecast, decision
+
+    def _issue_forecast(self, observation: Observation) -> Forecast | None:
+        if observation.value_c is None:
+            return None
+        if self.issued_forecasts is not None:
+            return self.issued_forecasts.get(observation.at)
+        target_at = observation.at + timedelta(seconds=self.protocol.horizon_seconds)
+        return Forecast(issued_at=observation.at, target_at=target_at, forecast_c=observation.value_c)
 
 
-def replay(observations: list[Observation], protocol: Protocol,
-           threshold_c: float, issued_forecasts: dict[datetime, Forecast] | None = None
-           ) -> tuple[list[Forecast], list[Decision]]:
+def replay(
+    observations: list[Observation],
+    protocol: Protocol,
+    threshold_c: float | None,
+    issued_forecasts: dict[datetime, Forecast] | None = None,
+) -> tuple[list[Forecast], list[Decision]]:
+    """Collect issued forecasts and decisions in arrival order."""
     engine = ReplayEngine(protocol, threshold_c, issued_forecasts)
     forecasts, decisions = [], []
     for obs in observations:
@@ -197,9 +201,13 @@ def replay(observations: list[Observation], protocol: Protocol,
 
 def within_block(decisions: list[Decision], start: datetime, end: datetime) -> list[Decision]:
     """Both forecast origin and target must be inside the same [start, end) block."""
-    return [row for row in decisions if row.issued_at is not None
-            and start <= row.issued_at and row.target_at < end
-            and row.abs_error_c is not None]
+    return [
+        row for row in decisions
+        if row.issued_at is not None
+        and start <= row.issued_at
+        and row.target_at < end
+        and row.abs_error_c is not None
+    ]
 
 
 def empirical_quantile(values: list[float], quantile: float) -> float:
@@ -213,8 +221,9 @@ def empirical_quantile(values: list[float], quantile: float) -> float:
 def alert_runs(decisions: list[Decision], step_seconds: int) -> list[list[Decision]]:
     runs: list[list[Decision]] = []
     current: list[Decision] = []
+    step = timedelta(seconds=step_seconds)
     for row in decisions:
-        if current and row.target_at != current[-1].target_at + timedelta(seconds=step_seconds):
+        if current and row.target_at != current[-1].target_at + step:
             runs.append(current)
             current = []
         if row.alert is True:
@@ -227,11 +236,17 @@ def alert_runs(decisions: list[Decision], step_seconds: int) -> list[list[Decisi
     return runs
 
 
-def event_metrics(decisions: list[Decision], events: list[Event],
-                  protocol: Protocol) -> tuple[dict, list[dict]]:
-    """Group contiguous alerts, rather than counting each alerting reading."""
+def event_metrics(
+    decisions: list[Decision],
+    events: list[Event],
+    protocol: Protocol,
+) -> tuple[dict, list[dict]]:
+    """Score contiguous alert episodes and exposure outside annotated events."""
     runs = alert_runs(decisions, protocol.step_seconds)
-    truth_at = lambda at: any(event.start_at <= at < event.end_at for event in events)
+
+    def truth_at(at: datetime) -> bool:
+        return any(event.start_at <= at < event.end_at for event in events)
+
     false_runs = [run for run in runs if not any(truth_at(row.target_at) for row in run)]
     valid = [row for row in decisions if row.alert is not None]
     normal = [row for row in valid if not truth_at(row.target_at)]
@@ -258,10 +273,15 @@ def event_metrics(decisions: list[Decision], events: list[Event],
     }, event_rows
 
 
-def run_experiment(observations: Iterable[Observation], events: list[Event],
-                   protocol: Protocol = Protocol(), *,
-                   issued_forecasts: list[Forecast] | None = None,
-                   model_name: str = "persistence") -> dict:
+def run_experiment(
+    observations: Iterable[Observation],
+    events: list[Event],
+    protocol: Protocol = Protocol(),
+    *,
+    issued_forecasts: list[Forecast] | None = None,
+    model_name: str = "persistence",
+) -> dict:
+    """Calibrate on validation, then score the chronological test block."""
     grid = regular_grid(observations, protocol.step_seconds)
     end = grid[-1].at + timedelta(seconds=protocol.step_seconds)
     if not grid[0].at < protocol.train_end < protocol.validation_end < end:
@@ -275,10 +295,11 @@ def run_experiment(observations: Iterable[Observation], events: list[Event],
     if issued_forecasts is not None:
         ledger = {}
         observed = {row.at: row.value_c for row in grid}
+        horizon = timedelta(seconds=protocol.horizon_seconds)
         for forecast in issued_forecasts:
             if forecast.issued_at in ledger:
                 raise ValueError("Duplicate forecast issue time.")
-            if forecast.target_at != forecast.issued_at + timedelta(seconds=protocol.horizon_seconds):
+            if forecast.target_at != forecast.issued_at + horizon:
                 raise ValueError("A forecast target does not match the protocol horizon.")
             if observed.get(forecast.issued_at) is None:
                 raise ValueError("A forecast was issued without an available observation.")
@@ -320,5 +341,11 @@ def run_experiment(observations: Iterable[Observation], events: list[Event],
              "This CPU replay refits a historical model family on fictional data; it does not reproduce historical boiler results."),
         ],
     }
-    return {"observations": grid, "events": events, "forecasts": forecasts,
-            "decisions": decisions, "metrics": metrics, "event_scores": event_rows}
+    return {
+        "observations": grid,
+        "events": events,
+        "forecasts": forecasts,
+        "decisions": decisions,
+        "metrics": metrics,
+        "event_scores": event_rows,
+    }

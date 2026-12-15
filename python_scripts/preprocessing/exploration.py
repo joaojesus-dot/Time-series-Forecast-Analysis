@@ -15,6 +15,7 @@ from statsmodels.tsa.stattools import acf, adfuller, kpss
 # Exploration functions return dataframes only. They do not write files or
 # create plots, which keeps this module reusable and easy to review.
 
+# build_granularity_versions creates the resampled frames. This function measures the frames it receives.
 def build_granularity_summary(
     datasets: dict[str, pd.DataFrame],
     dataset_name: str,
@@ -137,6 +138,7 @@ def build_forecast_metric_row(
     forecast_frame: pd.DataFrame,
     exogenous_columns: list[str] | None = None,
 ) -> dict[str, Any]:
+    # ARIMA and ARIMAX pass a scored forecast frame for one configuration to produce one metrics row.
     row = {
         "id_key": forecast_frame["id_key"].iloc[0],
         "granularity": forecast_frame["granularity"].iloc[0],
@@ -167,6 +169,7 @@ def build_mlp_window_summary(
 ) -> pd.DataFrame:
     train_rows = int((scaled_frame["split"] == "train").sum())
     test_rows = int((scaled_frame["split"] == "test").sum())
+    # A complete window needs a lookback plus a future target in the same split.
     train_windows = max(0, train_rows - lookback_steps - horizon_steps + 1)
     test_windows = max(0, test_rows - lookback_steps - horizon_steps + 1)
     return pd.DataFrame(

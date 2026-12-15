@@ -1,3 +1,5 @@
+# Codex: parece-me que este script é o orchestrator do folder forecasting. Ele organiza e orquestra as funções de forecast. Daí, deve passar para o __init__.py deste folder, certo?
+# Correr skill kdd para ver se podemos melhorar o pipeline de execução.
 from __future__ import annotations
 
 from pathlib import Path
@@ -5,10 +7,8 @@ from typing import Any
 
 import pandas as pd
 
-try:
-    from models import run_multivariate_analysis, run_univariate_analysis
-except ImportError:  # pragma: no cover - package import path
-    from .models import run_multivariate_analysis, run_univariate_analysis
+from .artifacts import is_model_specific_stage
+from ..models import run_multivariate_analysis, run_univariate_analysis
 
 
 STALE_ROOT_FILES = [
@@ -63,11 +63,13 @@ def run_forecasting_pipeline(
     if not bool(forecasting_policy.get("preserve_existing_forecasting_outputs", False)):
         prune_forecasting_outputs(output_dir)
 
+    # The policy can enable either analysis. Each returns named tables grouped by analysis for reporting.
     results = {}
     univariate_policy = forecasting_policy.get("univariate", {})
     multivariate_policy = forecasting_policy.get("multivariate", {})
 
     if bool(univariate_policy.get("enabled", True)):
+        # Stages with a dedicated model directory write directly to it. Shared stages use a family directory.
         model_specific_stage = is_model_specific_stage(forecasting_policy)
         univariate_output_dir = output_dir if model_specific_stage else output_dir / "univariate"
         univariate_plots_dir = plots_dir if model_specific_stage else plots_dir / "univariate"
@@ -101,11 +103,6 @@ def run_forecasting_pipeline(
         )
 
     return results
-
-
-def is_model_specific_stage(forecasting_policy: dict[str, Any]) -> bool:
-    stage_name = str(forecasting_policy.get("active_stage", "")).strip()
-    return stage_name.startswith("stage_3_univariate_") or stage_name.startswith("stage_4_")
 
 
 def prune_forecasting_outputs(output_dir: Path) -> None:

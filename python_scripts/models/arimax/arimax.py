@@ -1,31 +1,37 @@
 from __future__ import annotations
 
+import json
 import warnings
+from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
 from typing import Any, cast
 
 import numpy as np
 import pandas as pd
-from statsforecast import StatsForecast
+from statsforecast import StatsForecast, __version__ as statsforecast_version
 from statsforecast.models import ARIMA
 
-from ..helpers import *  # noqa: F403
-from ..lstm import configured_multivariate_feature_sets, ensure_feature_set_granularity_dataset
+from ..helpers import (
+    contiguous_history_at,
+    index_forecast_observations,
+    reconstruct_neuralforecast_path,
+    build_rolling_persistence_baseline,
+    build_univariate_preparation_candidates,
+    configured_multivariate_feature_sets,
+    forecast_metrics,
+    format_duration,
+    select_configured_candidate_specs,
+    write_csv_output,
+)
 
-try:
-    from preprocessing import apply_standard_scaler, fit_standard_scaler, infer_exogenous_columns
-except ImportError:  # pragma: no cover - package import path
-    from ...preprocessing import apply_standard_scaler, fit_standard_scaler, infer_exogenous_columns
+from ...forecasting.artifacts import write_arimax_baseline
+from ...preprocessing import apply_standard_scaler, fit_standard_scaler, infer_exogenous_columns
+from ...preprocessing.boiler import ensure_feature_set_granularity_dataset
 
 """Stage 4 ARIMAX fitting and artifact writing."""
 
-from .arima import parse_arima_order
-
-try:
-    from plots.stage_4_arimax import build_arimax_top_models, read_optional_csv, write_stage4_arimax_plots
-except ImportError:  # pragma: no cover - package import path
-    from ...plots.stage_4_arimax import build_arimax_top_models, read_optional_csv, write_stage4_arimax_plots
+from ...plots.stage_4_arimax import build_arimax_top_models, read_optional_csv, write_stage4_arimax_plots
 
 def build_multivariate_arimax_candidates(
     datasets: dict[str, pd.DataFrame],
@@ -117,18 +123,25 @@ def attach_shifted_arimax_exogenous_features(
         exog[column] = pd.to_numeric(exog[column], errors="coerce")
     exog = exog.dropna(subset=[timestamp_column, *exogenous_columns]).rename(columns={timestamp_column: "ds"})
 
-    prepared = cast(pd.DataFrame, candidate["prepared_frame"]).merge(exog, on="ds", how="inner")
-    if standardize_exogenous:
-        train_mask = prepared["split"] == "train"
-        for column in exogenous_columns:
-            scaler = fit_standard_scaler(prepared.loc[train_mask, column])
-            prepared[column] = apply_standard_scaler(prepared[column], scaler)
     horizon_steps = int(candidate["horizon_steps"])
-    for column in exogenous_columns:
-        prepared[column] = prepared[column].shift(horizon_steps)
+    horizon = horizon_steps * pd.to_timedelta(str(candidate["frequency"]))
+    target_history = cast(pd.DataFrame, candidate["prepared_frame"])
+    if exog["ds"].duplicated().any():
+        raise ValueError("ARIMAX sensor timestamps must be unique.")
+    if standardize_exogenous:
+        train_dates = target_history.loc[target_history["split"] == "train", "ds"]
+        train_mask = exog["ds"].isin(train_dates)
+        for column in exogenous_columns:
+            scaler = fit_standard_scaler(exog.loc[train_mask, column])
+            exog[column] = apply_standard_scaler(exog[column], scaler)
 
+    # Fit scaling on observed training sensors, then align t to the target t + horizon.
+    exog["ds"] += horizon
+    prepared = target_history.merge(exog, on="ds", how="inner", validate="one_to_one")
     enriched = dict(candidate)
-    enriched["prepared_frame"] = prepared.dropna(subset=exogenous_columns).reset_index(drop=True)
+    enriched["prepared_frame"] = prepared
+    enriched["target_history"] = target_history
+    enriched["future_exogenous"] = exog.set_index("ds")
     enriched["feature_set"] = feature_set
     enriched["base_candidate_label"] = str(candidate["candidate_label"])
     enriched["candidate_label"] = f"{candidate['candidate_label']}_{feature_set}"
@@ -207,17 +220,29 @@ def forecast_arimax_rolling_candidate(
     exogenous_columns = list(candidate["exogenous_columns"])
     records = []
     warnings_seen: list[str] = []
+    step = pd.to_timedelta(str(candidate["frequency"]))
+    horizon_steps = int(candidate["horizon_steps"])
+    exog = candidate["future_exogenous"]
+    target_history = candidate["target_history"]
+    observed_targets = target_history.set_index("ds")["y"]
+    reconstruction = {**candidate, "prepared_frame": target_history}
+    indexed_observations = index_forecast_observations(reconstruction)
     p_value, d_value, q_value = order
     seasonal_order = tuple(int(value) for value in arimax_config.get("seasonal_order", [0, 0, 0]))
     for target_row in target_rows.itertuples(index=False):
         target_date = pd.Timestamp(getattr(target_row, "ds"))
-        cutoff_date = target_date - pd.to_timedelta(str(candidate["frequency"])) * int(candidate["horizon_steps"])
-        history = model_frame[model_frame["ds"] <= cutoff_date][["unique_id", "ds", "y", *exogenous_columns]].copy()
-        future_x = model_frame[
-            (model_frame["ds"] > cutoff_date) & (model_frame["ds"] <= target_date)
-        ][["unique_id", "ds", *exogenous_columns]].copy()
-        if history.empty or len(future_x.index) < int(candidate["horizon_steps"]):
+        cutoff_date = target_date - step * horizon_steps
+        history = contiguous_history_at(model_frame, cutoff_date, step)
+        if len(history) <= max(p_value, q_value, d_value, 1):
             continue
+        if int(candidate["difference_order"]) == 2 and cutoff_date - step not in observed_targets.index:
+            continue
+        future_dates = pd.date_range(cutoff_date + step, periods=horizon_steps, freq=step, name="ds")
+        # This path depends on sensor values available by the issue time, even if future y is missing.
+        future_x = exog.reindex(future_dates)
+        if future_x.isna().any().any():
+            continue
+        future_x = future_x.reset_index().assign(unique_id=str(candidate["candidate_label"]))
         model = ARIMA(
             order=order,
             season_length=int(arimax_config.get("season_length", 1)),
@@ -231,20 +256,22 @@ def forecast_arimax_rolling_candidate(
         with warnings.catch_warnings(record=True) as caught_warnings:
             warnings.simplefilter("always")
             forecast = forecast_engine.forecast(
-                df=history,
-                h=int(candidate["horizon_steps"]),
-                X_df=future_x,
+                df=history[["unique_id", "ds", "y", *exogenous_columns]],
+                h=horizon_steps,
+                X_df=future_x[["unique_id", "ds", *exogenous_columns]],
             )
         warnings_seen.extend(str(item.message) for item in caught_warnings)
-        forecast_row = forecast[forecast["ds"] == target_date]
-        if forecast_row.empty:
+        if not pd.DatetimeIndex(forecast["ds"]).equals(future_dates):
             continue
-        records.append({"ds": target_date, "forecast": float(forecast_row[model_alias].iloc[0])})
+        predicted, actual = reconstruct_neuralforecast_path(
+            forecast[model_alias], cutoff_date, target_date, reconstruction, output_scale,
+            indexed_observations=indexed_observations,
+        )
+        records.append({"issued_at": cutoff_date, "ds": target_date, "y": actual, "forecast": predicted})
 
-    raw_forecast = pd.DataFrame(records)
-    if raw_forecast.empty:
-        return pd.DataFrame(columns=["ds", "y", "forecast"])
-    reconstructed = reconstruct_arimax_forecast(raw_forecast, candidate, output_scale)
+    reconstructed = pd.DataFrame(records, columns=["issued_at", "ds", "y", "forecast"])
+    if reconstructed.empty:
+        return reconstructed
     reconstructed["model"] = model_alias
     reconstructed["feature_set"] = candidate["feature_set"]
     reconstructed["candidate_label"] = candidate["candidate_label"]
@@ -262,33 +289,6 @@ def forecast_arimax_rolling_candidate(
     reconstructed.attrs["warnings"] = sorted(set(warnings_seen))
     return reconstructed
 
-def reconstruct_arimax_forecast(
-    forecast_frame: pd.DataFrame,
-    candidate: dict[str, Any],
-    output_scale: str,
-) -> pd.DataFrame:
-    prepared_frame = cast(pd.DataFrame, candidate["prepared_frame"]).reset_index(drop=True)
-    split_windows = build_inverse_windows_for_dates(prepared_frame, forecast_frame["ds"])
-    forecast_values = reconstruct_prepared_predictions(
-        forecast_frame["forecast"].reset_index(drop=True),
-        split_windows,
-        cast(dict[str, Any], candidate["scaler_row"]),
-        int(candidate["difference_order"]),
-        output_scale=output_scale,
-    )
-    actual_values = actual_values_for_output_scale(
-        split_windows,
-        cast(dict[str, Any], candidate["scaler_row"]),
-        output_scale,
-    )
-    return pd.DataFrame(
-        {
-            "ds": forecast_frame["ds"].reset_index(drop=True),
-            "y": actual_values.reset_index(drop=True),
-            "forecast": forecast_values.reset_index(drop=True),
-        }
-    )
-
 def build_arimax_persistence_baseline(
     candidate: dict[str, Any],
     analysis_policy: dict[str, Any],
@@ -297,7 +297,7 @@ def build_arimax_persistence_baseline(
     model_frame = build_arimax_model_frame(candidate)
     target_dates = model_frame[model_frame["split"] == "test"]["ds"].tail(rolling_max_windows_for_arimax(analysis_policy))
     frame = build_rolling_persistence_baseline(
-        prepared_frame=cast(pd.DataFrame, candidate["prepared_frame"]),
+        prepared_frame=cast(pd.DataFrame, candidate["target_history"]),
         candidate=candidate,
         target_dates=target_dates,
         output_scale=output_scale,
@@ -438,20 +438,78 @@ def arimax_completed_keys(metrics: pd.DataFrame) -> set[tuple[str, str, str, int
         )
     return keys
 
+def load_arimax_checkpoint(
+    output_dir: Path,
+    candidates: list[dict[str, Any]],
+    arimax_config: dict[str, Any],
+    analysis_policy: dict[str, Any],
+    output_scale: str,
+    write_full_forecasts: bool,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    resume_config = {key: value for key, value in arimax_config.items() if key != "resume_existing_outputs"}
+    identity = sha256(json.dumps(
+        [2, statsforecast_version, resume_config, analysis_policy, output_scale, write_full_forecasts],
+        sort_keys=True,
+    ).encode())
+    for candidate in candidates:
+        frame = candidate["prepared_frame"]
+        candidate_settings = [
+            candidate[key]
+            for key in ("candidate_label", "frequency", "horizon_steps", "exogenous_columns", "scaler_row")
+        ]
+        identity.update(json.dumps(
+            [candidate_settings, len(frame), list(frame.columns), frame.dtypes.astype(str).tolist()],
+            sort_keys=True,
+            default=str,
+        ).encode())
+        # These tables include the exact readings used for causal inversion and future exogenous rows.
+        for source_frame in (frame, candidate.get("target_history"), candidate.get("future_exogenous")):
+            if source_frame is not None:
+                identity.update(pd.util.hash_pandas_object(source_frame, index=True).to_numpy().tobytes())
+
+    checkpoint = output_dir / "arimax_resume.sha256"
+    metrics_path = output_dir / "arimax_metrics.csv"
+    forecasts_path = output_dir / "arimax_forecasts.csv"
+    signature = identity.hexdigest().encode("ascii")
+    if (
+        arimax_config.get("resume_existing_outputs", False)
+        and checkpoint.is_file()
+        and checkpoint.read_bytes() == signature
+    ):
+        metrics = read_optional_csv(metrics_path)
+        forecasts = read_optional_csv(forecasts_path) if write_full_forecasts else pd.DataFrame()
+        if not metrics.empty:
+            metrics = metrics.loc[metrics["fit_status"].eq("scored")]
+        if not metrics.empty and (not write_full_forecasts or not forecasts.empty):
+            if write_full_forecasts:
+                # Forecasts written before an interrupted metrics update are not completed fits.
+                keys = ["feature_set", "candidate_label", "model"]
+                forecasts = forecasts.merge(metrics[keys].drop_duplicates(), on=keys)
+            return metrics, forecasts
+
+    # Clear files only for this ARIMAX grid. Older unsigned outputs cannot be resumed safely.
+    for path in (checkpoint, metrics_path, forecasts_path, output_dir / "arimax_top_models.csv"):
+        path.unlink(missing_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint.write_bytes(signature)
+    return pd.DataFrame(), pd.DataFrame()
+
+
 def write_arimax_partial_outputs(
     output_dir: Path,
     metric_rows: list[dict[str, Any]],
     forecast_frames: list[pd.DataFrame],
     write_full_forecasts: bool,
 ) -> None:
-    metrics = pd.DataFrame(metric_rows)
-    if not metrics.empty:
-        metrics = metrics.drop_duplicates(subset=["feature_set", "candidate_label", "model", "p", "d", "q"], keep="last")
-        write_csv_output(metrics, output_dir / "arimax_metrics.csv")
     if write_full_forecasts and forecast_frames:
         forecasts = pd.concat(forecast_frames, ignore_index=True)
         forecasts = forecasts.drop_duplicates(subset=["feature_set", "candidate_label", "model", "ds"], keep="last")
         write_csv_output(forecasts, output_dir / "arimax_forecasts.csv")
+    # Write metrics last so a completed fit always has its requested forecasts on disk.
+    metrics = pd.DataFrame(metric_rows)
+    if not metrics.empty:
+        metrics = metrics.drop_duplicates(subset=["feature_set", "candidate_label", "model", "p", "d", "q"], keep="last")
+        write_csv_output(metrics, output_dir / "arimax_metrics.csv")
 
 def run_arimax_forecasts(
     datasets: dict[str, pd.DataFrame],
@@ -468,7 +526,7 @@ def run_arimax_forecasts(
     timestamp_column: str,
 ) -> dict[str, pd.DataFrame]:
     """Evaluate Stage 4 ARIMAX with shifted historical exogenous regressors."""
-    del reports_dir
+    del reports_dir, target_granularities
     arimax_config = analysis_policy.get("arimax", {})
     if bool(arimax_config.get("enabled", False)):
         return run_stage4_arimax_forecasts(
@@ -485,17 +543,8 @@ def run_arimax_forecasts(
             timestamp_column=timestamp_column,
         )
 
-    return run_legacy_arimax_forecasts(
-        datasets=datasets,
-        target_column=target_column,
-        target_granularities=target_granularities,
-        granularity_options=granularity_options,
-        resampling_policy=resampling_policy,
-        forecasting_policy=forecasting_policy,
-        analysis_policy=analysis_policy,
-        output_dir=output_dir,
-        timestamp_column=timestamp_column,
-    )
+    raise ValueError("Enable the Stage 4 ARIMAX policy with historical regressors for boiler forecasting.")
+
 
 def run_stage4_arimax_forecasts(
     datasets: dict[str, pd.DataFrame],
@@ -526,8 +575,13 @@ def run_stage4_arimax_forecasts(
     write_csv_output(feature_sets, output_dir / "arimax_feature_sets.csv")
     write_csv_output(planning_summary, output_dir / "arimax_planning_summary.csv")
 
-    existing_metrics = read_optional_csv(output_dir / "arimax_metrics.csv")
-    existing_forecasts = read_optional_csv(output_dir / "arimax_forecasts.csv")
+    write_full_forecasts = bool(forecasting_policy.get("write_full_forecasts", False))
+    existing_metrics, existing_forecasts = load_arimax_checkpoint(
+        output_dir, candidates, arimax_config, analysis_policy, output_scale, write_full_forecasts,
+    )
+    baseline = write_arimax_baseline(
+        output_dir, analysis_policy.get("baseline", {}), str(forecasting_policy.get("active_stage") or "Stage 4 ARIMAX"),
+    )
     metric_rows = existing_metrics.to_dict("records") if not existing_metrics.empty else []
     forecast_frames = [existing_forecasts] if not existing_forecasts.empty else []
     completed_keys = arimax_completed_keys(existing_metrics)
@@ -548,7 +602,7 @@ def run_stage4_arimax_forecasts(
             forecast_frames.append(persistence_frame)
             metric_rows.append(build_arimax_metric_row(persistence_frame, candidate, "Persistence_rolling_horizon", {}))
             completed_keys.add(key)
-            write_arimax_partial_outputs(output_dir, metric_rows, forecast_frames, bool(forecasting_policy.get("write_full_forecasts", False)))
+            write_arimax_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts)
 
     completed_models = 0
     for candidate, order in fit_plan:
@@ -610,7 +664,7 @@ def run_stage4_arimax_forecasts(
             f"ETA={format_duration(remaining_seconds)}",
             flush=True,
         )
-        write_arimax_partial_outputs(output_dir, metric_rows, forecast_frames, bool(forecasting_policy.get("write_full_forecasts", False)))
+        write_arimax_partial_outputs(output_dir, metric_rows, forecast_frames, write_full_forecasts)
 
     metrics = pd.DataFrame(metric_rows)
     forecasts = pd.concat(forecast_frames, ignore_index=True) if forecast_frames else pd.DataFrame()
@@ -621,7 +675,7 @@ def run_stage4_arimax_forecasts(
         metrics=metrics,
         forecasts=forecasts,
         top_models=top_models,
-        baseline=analysis_policy.get("baseline", {}),
+        baseline=baseline,
         output_dir=plots_dir,
     )
     return {
@@ -631,134 +685,3 @@ def run_stage4_arimax_forecasts(
         "arimax_feature_sets": feature_sets,
         "arimax_top_models": top_models,
     }
-
-def run_legacy_arimax_forecasts(
-    datasets: dict[str, pd.DataFrame],
-    target_column: str,
-    target_granularities: list[str],
-    granularity_options: dict[str, str | None],
-    resampling_policy: dict[str, Any],
-    forecasting_policy: dict[str, Any],
-    analysis_policy: dict[str, Any],
-    output_dir: Path,
-    timestamp_column: str,
-) -> dict[str, pd.DataFrame]:
-    """Evaluate the legacy fixed-order ARIMAX path when explicitly enabled."""
-    forecast_frames = []
-    metric_rows = []
-    skipped_rows = []
-    arima_config = forecasting_policy.get("univariate", {}).get("arima", forecasting_policy.get("arima", {}))
-    p_value, d_value, q_value = parse_arima_order(arima_config)
-    train_fraction = protocol_train_test_boundary(forecasting_policy)
-    max_train_rows = int(analysis_policy.get("max_train_rows", 12_000))
-    write_full_forecasts = bool(forecasting_policy.get("write_full_forecasts", False))
-    for granularity in target_granularities:
-        id_key = f"subset_B_{granularity}"
-        if id_key not in datasets:
-            continue
-
-        exogenous_columns = infer_exogenous_columns(datasets[id_key], target_column, timestamp_column)
-        series_frame = build_forecasting_frame(
-            datasets[id_key],
-            id_key,
-            target_column,
-            timestamp_column,
-            exogenous_columns=exogenous_columns,
-        )
-        train_frame, test_frame = split_train_test(series_frame, train_fraction)
-        if len(train_frame) > max_train_rows:
-            skipped_rows.append(
-                {
-                    "id_key": id_key,
-                    "granularity": granularity,
-                    "train_rows": len(train_frame),
-                    "max_train_rows": max_train_rows,
-                    "reason": "Skipped because statsforecast ARIMA with exogenous regressors performs a dense SVD that is not memory-safe at this row count.",
-                }
-            )
-            continue
-
-        if bool(analysis_policy.get("standardize_exogenous", True)):
-            train_frame, test_frame = standardize_columns(train_frame, test_frame, exogenous_columns)
-        frequency = statsforecast_frequency(granularity, granularity_options, resampling_policy)
-        model_alias = f"ARIMAX_p{p_value}_d{d_value}_q{q_value}"
-        forecast_frame = forecast_arimax(
-            train_frame=train_frame,
-            test_frame=test_frame,
-            frequency=frequency,
-            p_value=p_value,
-            d_value=d_value,
-            q_value=q_value,
-            model_alias=model_alias,
-            arima_config=arima_config,
-            exogenous_columns=exogenous_columns,
-        )
-        forecast_frame = add_forecast_metadata(
-            forecast_frame,
-            id_key=id_key,
-            granularity=granularity,
-            model_alias=model_alias,
-            p_value=p_value,
-            d_value=d_value,
-            q_value=q_value,
-            train_rows=len(train_frame),
-            test_rows=len(test_frame),
-        )
-        forecast_frame["exogenous_count"] = len(exogenous_columns)
-        forecast_frames.append(forecast_frame)
-        metric_rows.append(build_forecast_metric_row(forecast_frame, exogenous_columns=exogenous_columns))
-
-    forecasts = (
-        pd.concat(forecast_frames, ignore_index=True)
-        if forecast_frames
-        else pd.DataFrame(columns=["ds", "y", "forecast"])
-    )
-    metrics = (
-        pd.DataFrame(metric_rows).sort_values(["granularity", "d"])
-        if metric_rows
-        else pd.DataFrame(columns=["granularity", "model", "mae", "rmse"])
-    )
-    if write_full_forecasts:
-        write_csv_output(forecasts, output_dir / "arimax_forecasts.csv")
-    return {"forecasts": forecasts, "metrics": metrics, "skipped": pd.DataFrame(skipped_rows)}
-
-def forecast_arimax(
-    train_frame: pd.DataFrame,
-    test_frame: pd.DataFrame,
-    frequency: str,
-    p_value: int,
-    d_value: int,
-    q_value: int,
-    model_alias: str,
-    arima_config: dict[str, Any],
-    exogenous_columns: list[str],
-) -> pd.DataFrame:
-    """Fit one fixed-order ARIMAX using known test-period exogenous values."""
-    seasonal_order = tuple(
-        int(value) for value in cast(list[int] | tuple[int, int, int], arima_config.get("seasonal_order", [0, 0, 0]))
-    )
-    model = ARIMA(
-        order=(p_value, d_value, q_value),
-        season_length=int(arima_config.get("season_length", 1)),
-        seasonal_order=seasonal_order,
-        include_mean=d_value == 0,
-        include_drift=d_value == 1,
-        method=str(arima_config.get("method", "CSS-ML")),
-        alias=model_alias,
-    )
-    forecast_engine = StatsForecast(models=[model], freq=frequency, n_jobs=1)
-    future_exogenous = test_frame[["unique_id", "ds"] + exogenous_columns]
-    with warnings.catch_warnings(record=True) as caught_warnings:
-        warnings.simplefilter("always")
-        forecast = forecast_engine.forecast(df=train_frame, h=len(test_frame), X_df=future_exogenous)
-
-    forecast = forecast[["ds", model_alias]].rename(columns={model_alias: "forecast"})
-    evaluated = test_frame[["ds", "y"]].merge(forecast, on="ds", how="inner")
-    if len(evaluated) != len(test_frame):
-        raise ValueError(
-            f"Forecast/test timestamp alignment failed for {model_alias}: "
-            f"{len(evaluated)} aligned rows out of {len(test_frame)} test rows."
-        )
-    evaluated.attrs["warning_count"] = len(caught_warnings)
-    evaluated.attrs["warnings"] = sorted({str(item.message) for item in caught_warnings})
-    return evaluated

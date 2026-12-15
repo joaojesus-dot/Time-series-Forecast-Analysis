@@ -16,24 +16,24 @@ def write_stage4_multivariate_model_comparison(
 ) -> None:
     """Write the final Stage 4 comparison from saved LSTM and ARIMAX artifacts."""
     output_dir = output_dir or stage4_root / "model_comparison"
-    output_dir.mkdir(parents=True, exist_ok=True)
 
-    lstm_metrics = read_optional_csv(stage4_root / "multivariate_lstm" / "forecasting" / "multivariate_lstm_metrics.csv")
-    arimax_metrics = read_optional_csv(stage4_root / "arimax" / "forecasting" / "arimax_metrics.csv")
-
+    lstm_metrics = pd.read_csv(stage4_root / "multivariate_lstm" / "forecasting" / "multivariate_lstm_metrics.csv")
+    arimax_metrics = pd.read_csv(stage4_root / "arimax" / "forecasting" / "arimax_metrics.csv")
     comparison = build_stage4_best_model_rows(lstm_metrics, arimax_metrics)
-    if not comparison.empty:
-        comparison.to_csv(output_dir / "stage4_multivariate_best_metrics.csv", index=False)
+    if comparison.empty or comparison["model_family"].nunique() != 2:
+        raise ValueError("Stage 4 comparison requires scored metrics for both multivariate LSTM and ARIMAX.")
 
+    # Read and validate both inputs before replacing a report from an earlier run.
     subset_summary = build_stage4_subset_summary(comparison)
-    if not subset_summary.empty:
-        subset_summary.to_csv(output_dir / "stage4_subset_comparison.csv", index=False)
-
     report = build_stage4_multivariate_model_comparison_markdown(comparison, subset_summary, baseline or {})
+    output_dir.mkdir(parents=True, exist_ok=True)
+    comparison.to_csv(output_dir / "stage4_multivariate_best_metrics.csv", index=False)
+    subset_path = output_dir / "stage4_subset_comparison.csv"
+    if subset_summary.empty:
+        subset_path.unlink(missing_ok=True)
+    else:
+        subset_summary.to_csv(subset_path, index=False)
     (output_dir / "stage4_multivariate_model_comparison.md").write_text(report, encoding="utf-8")
-
-def read_optional_csv(path: Path) -> pd.DataFrame:
-    return pd.read_csv(path) if path.exists() else pd.DataFrame()
 
 def build_stage4_best_model_rows(lstm_metrics: pd.DataFrame, arimax_metrics: pd.DataFrame) -> pd.DataFrame:
     rows = []
@@ -50,7 +50,9 @@ def build_stage4_best_model_rows(lstm_metrics: pd.DataFrame, arimax_metrics: pd.
 def best_stage4_rows(metrics: pd.DataFrame, model_family: str) -> list[dict[str, Any]]:
     if metrics.empty or "feature_set" not in metrics.columns or "r2" not in metrics.columns:
         return []
-    scored = metrics[pd.to_numeric(metrics["r2"], errors="coerce").notna()].copy()
+    scored = metrics.assign(r2=pd.to_numeric(metrics["r2"], errors="coerce")).dropna(subset=["r2"])
+    if "fit_status" in scored:
+        scored = scored.loc[scored["fit_status"].eq("scored")]
     if scored.empty:
         return []
     best = (
@@ -86,10 +88,14 @@ def build_stage4_subset_summary(comparison: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for model_family, group in comparison.groupby("model_family"):
         indexed = group.set_index("feature_set")
+        # A subset gain needs a pair of saved scores from the same model family.
         if "subset_B" not in indexed.index or "subset_C" not in indexed.index:
             continue
         subset_b = indexed.loc["subset_B"]
         subset_c = indexed.loc["subset_C"]
+        preferred = indexed.loc[["subset_B", "subset_C"]].sort_values(
+            ["r2", "rmse", "mae"], ascending=[False, True, True],
+        ).index[0]
         rows.append(
             {
                 "model_family": model_family,
@@ -98,7 +104,7 @@ def build_stage4_subset_summary(comparison: pd.DataFrame) -> pd.DataFrame:
                 "subset_c_minus_subset_b_r2": float(subset_c["r2"]) - float(subset_b["r2"]),
                 "subset_b_rmse": subset_b["rmse"],
                 "subset_c_rmse": subset_c["rmse"],
-                "selected_feature_set": "subset_C" if float(subset_c["r2"]) >= float(subset_b["r2"]) else "subset_B",
+                "selected_feature_set": preferred,
             }
         )
     return pd.DataFrame(rows)
@@ -124,20 +130,24 @@ def build_stage4_multivariate_model_comparison_markdown(
         baseline_lines = [
             f"- Best univariate baseline: `{baseline.get('model', 'best univariate model')}` with R2 `{float(baseline['r2']):.3f}`.",
             f"- Best Stage 4 result: `{overall_best['model_family']}` on `{overall_best['feature_set']}` with R2 `{float(overall_best['r2']):.3f}`.",
-            f"- Stage 4 improvement over the univariate baseline: `{delta:.3f}` R2.",
+            f"- Recorded difference from the univariate baseline: `{delta:.3f}` R2.",
         ]
+
+        if baseline.get("source"):
+            baseline_lines.append(f"- Reference source: {baseline['source']}.")
 
     control_note = build_control_variable_note(subset_summary)
     final_decision = (
-        f"The final Stage 4 evidence selects `{overall_best['feature_set']}` with "
-        f"`{overall_best['model_family']}` because it has the strongest R2 and lowest error profile. "
-        "`subset_C` is the preferred feature set because adding desuperheating control-loop variables is consistently neutral-to-positive across the tested multivariate families."
+        f"The highest recorded R2 is `{overall_best['r2']:.3f}` for "
+        f"`{overall_best['model_family']}` with `{overall_best['feature_set']}`. "
+        "RMSE and MAE break ties. Compare this ranking in light of the different evaluation windows below."
     )
 
     lines = [
         "# Stage 4 Multivariate Model Comparison",
         "",
         "## Scope",
+        "- This is an exploratory comparison of saved scores. A final ranking requires fixed configurations on an unseen period with matching forecast targets.",
         "- Stage 4 tests whether historical exogenous boiler variables improve the final 3-minute temperature forecast.",
         "- Only `1min_d1_smooth_none` is used, following the Stage 3 univariate model comparison.",
         "- `subset_B` contains the selected physical/process variables.",

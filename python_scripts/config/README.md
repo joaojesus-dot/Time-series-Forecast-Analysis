@@ -4,6 +4,10 @@ This project forecasts an industrial boiler temperature sensor. The current proj
 
 ## Output Tree
 
+Run the orchestrator from the repository root with `python -m python_scripts.orchestrator --help`. The same flags are available when launching the script directly.
+
+The stage directories are declared in `artifact_layout.json` and resolved under `current/`. The human-readable index lives in `artifact_index.md` and is copied into each active output tree. Local run archives and legacy results can contain evidence ignored by Git.
+
 - `outputs/chinese_boiler_dataset/current/`: active, presentation-facing artifacts.
 - `outputs/chinese_boiler_dataset/current/stage_0_preprocessing/`: preprocessing reports, tables, and plots.
 - `outputs/chinese_boiler_dataset/current/stage_1_screening/`: all-candidate one-step MLP screening outputs.
@@ -12,6 +16,18 @@ This project forecasts an industrial boiler temperature sensor. The current proj
 - `outputs/chinese_boiler_dataset/current/stage_4_multivariate_models/`: model-dependent Stage 4 outputs testing whether historical exogenous variables improve the selected univariate candidate.
 - `outputs/chinese_boiler_dataset/history/`: archived forecasting runs, kept untouched by the current-tree refactor.
 - `outputs/chinese_boiler_dataset/legacy/pre_current_refactor/`: previous flat active folders moved aside for later review.
+
+The `current/` tree is the stable location used by plot refresh and cross-stage comparisons. `history/` stores one snapshot per completed forecast run. Its manifest records the configuration fingerprint and, where Git is available, the current revision and whether `python_scripts/` has local edits.
+
+| Run mode | Inputs | What it updates |
+| --- | --- | --- |
+| `--skip-forecasting` | Raw boiler data | Derived CSVs and Stage 0 reports, tables and plots |
+| `--forecasting-from-derived` | Existing derived CSVs | Selected forecasting stage and its run archive |
+| `--plots-only` | Existing output CSVs for the selected stage | Rebuildable plots and review reports |
+| `--replay` | Derived input selected in `boiler_replay.json` | Stage 5 persistence forecasts, replay trace, report and manifest |
+| Default | Raw boiler data | Stage 0, selected forecasting stage and its run archive |
+
+The `--forecasting-smoke-test` flag applies the settings in `boiler_smoke_test.json` after stage selection. This profile runs the small MLP check on one CPU device. Explicit candidate and learning-rate limits override the profile.
 
 ## Project Stages
 
@@ -29,6 +45,13 @@ This project forecasts an industrial boiler temperature sensor. The current proj
 
 Stage 3 is model-dependent. Univariate MLP, ARIMA, and exponential smoothing are runnable families.
 Stage 4 is model-dependent. Multivariate LSTM and ARIMAX are runnable families.
+
+## `boiler_replay.json`
+
+Stage 5 uses the derived path relative to the boiler dataset directory, a
+60-second sampling interval and a 180-second forecast horizon. Select the data
+root with `--data-dir`. The target and timestamp columns come from the existing
+boiler configuration.
 
 ## `boiler_preprocessing.json`
 
@@ -206,9 +229,10 @@ Used as an optimized ETS reference. The project extracts alpha, beta, gamma, and
 
 ## Offline Plot Scripts
 
-- `python_scripts/plots/cli.py --compare-archived-stages`: compares two archived Stage 2 MLP runs on the same preprocessing candidates. It writes metric bars and forecast/error overlays under `current/stage_2_horizon_impact/comparison/`.
-- `python_scripts/plots/cli.py --review-stage3-univariate`: writes `current/stage_3_advanced_models/model_comparison/` with best Stage 3 MLP, ARIMA, ETS, and LSTM metrics per granularity, an R2 plot across granularities, and the final univariate conclusion.
-- `python_scripts/plots/offline_stage2.py`: legacy helper for the old advanced univariate result set. Treat its outputs as legacy.
+- `python -m python_scripts.plots --compare-archived-stages`: compares two archived Stage 2 MLP runs on the same preprocessing candidates. It writes metric bars and forecast/error overlays under `current/stage_2_horizon_impact/comparison/`.
+- `python -m python_scripts.orchestrator --plots-only --forecasting-stage stage_4_multivariate_model_comparison` regenerates the Stage 4 comparison from the current multivariate LSTM and ARIMAX metrics. Use `--output-dir` to point to a separate outputs tree. Both model families need scored metrics. The report uses the ARIMAX run's saved baseline, with the configured reference as a fallback for older outputs.
+- `python -m python_scripts.plots --review-stage3-univariate`: writes `current/stage_3_advanced_models/model_comparison/` with best Stage 3 MLP, ARIMA, ETS, and LSTM metrics per granularity, an R2 plot across granularities, and the final univariate conclusion.
+- `python -m python_scripts.plots.offline_stage2`: legacy helper for the old advanced univariate result set. Treat its outputs as legacy.
 
 ## Legacy Cleanup
 

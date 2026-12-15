@@ -18,7 +18,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from .core import Forecast, Observation, Protocol
+from ..config import read_json_config
+from ..replay.core import Forecast, Observation, Protocol
 
 
 @dataclass(frozen=True)
@@ -29,14 +30,13 @@ class ModelSpec:
 
 
 def legacy_root() -> Path:
-    import python_scripts
-    return Path(python_scripts.__file__).resolve().parent.parent
+    return Path(__file__).resolve().parents[2]
 
 
 def historical_specs(max_steps: int = 5000) -> list[ModelSpec]:
     from python_scripts.models.mlp import select_hidden_units
     from python_scripts.models.lstm import select_lstm_hidden_size, select_lstm_decoder_hidden_size
-    config = json.loads((legacy_root() / 'python_scripts/config/boiler_forecasting.json').read_text())
+    config = read_json_config("boiler_forecasting.json", dict)
     stages = config['stages']
     base = config['univariate']
     arima = base['arima']

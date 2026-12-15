@@ -1,0 +1,5 @@
+{
+  "input": "derived/subset_B_1min.csv",
+  "sampling_interval_seconds": 60,
+  "forecast_horizon_seconds": 180
+}

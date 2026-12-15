@@ -52,6 +52,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    # The Stage 2 comparison takes two explicit archive directories. The Stage 3 commands default to current/.
     if args.compare_archived_stages:
         if args.stage_a_run is None or args.stage_b_run is None:
             parser.error("--stage-a-run and --stage-b-run are required with --compare-archived-stages.")

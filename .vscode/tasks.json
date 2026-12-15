@@ -4,7 +4,7 @@
     {
       "label": "Stage 0 - Preprocessing",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -25,7 +25,7 @@
     {
       "label": "Stage 1 - MLP Screening 1step",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -48,7 +48,7 @@
     {
       "label": "Stage 2 - Baseline MLP 1step Top3",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -71,7 +71,7 @@
     {
       "label": "Stage 2 - Baseline MLP 3min Top3",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -94,9 +94,10 @@
     {
       "label": "Stage 2 - Compare Horizon Impact",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
-        "python_scripts\\plots\\cli.py",
+        "-m",
+        "python_scripts.plots",
         "--compare-archived-stages",
         "--stage-a-run",
         "${input:stage2OneStepRun}",
@@ -121,7 +122,7 @@
     {
       "label": "Stage 3 - Univariate MLP 3min",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -144,7 +145,7 @@
     {
       "label": "Stage 3 - Univariate ARIMA 3min",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -167,7 +168,7 @@
     {
       "label": "Stage 3 - Univariate Exponential Smoothing 3min",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -190,7 +191,7 @@
     {
       "label": "Stage 3 - Univariate LSTM 3min",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -213,7 +214,7 @@
     {
       "label": "Stage 4 - Multivariate LSTM 3min",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -236,7 +237,7 @@
     {
       "label": "Stage 4 - ARIMAX 3min",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -259,7 +260,7 @@
     {
   "label": "Plots Only - Stage 0",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -281,7 +282,7 @@
 {
   "label": "Plots Only - Stage 1",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -304,7 +305,7 @@
 {
   "label": "Plots Only - Stage 2 Horizon Comparison",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -326,7 +327,7 @@
 {
   "label": "Plots Only - Stage 3 MLP",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -349,7 +350,7 @@
 {
   "label": "Plots Only - Stage 3 ARIMA",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -372,7 +373,7 @@
 {
   "label": "Plots Only - Stage 3 ETS",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -395,7 +396,7 @@
 {
   "label": "Plots Only - Stage 3 LSTM",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -418,7 +419,7 @@
 {
   "label": "Plots Only - Stage 3 Model Comparison",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -441,7 +442,7 @@
 {
   "label": "Plots Only - Stage 4 LSTM",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -464,7 +465,7 @@
 {
   "label": "Plots Only - Stage 4 ARIMAX",
   "type": "shell",
-  "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "command": "${command:python.interpreterPath}",
   "args": [
     "python_scripts\\orchestrator.py",
     "--data-dir",
@@ -485,9 +486,31 @@
   "problemMatcher": []
 },
     {
+      "label": "Stage 5 - Boiler Replay",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "-m",
+        "python_scripts.orchestrator",
+        "--replay",
+        "--data-dir",
+        "${input:stage5DataDir}",
+        "--output-dir",
+        "outputs"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1",
+          "MPLBACKEND": "Agg"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "Smoke Test - Forecasting",
       "type": "shell",
-      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "command": "${command:python.interpreterPath}",
       "args": [
         "python_scripts\\orchestrator.py",
         "--data-dir",
@@ -510,6 +533,12 @@
     }
   ],
   "inputs": [
+    {
+      "id": "stage5DataDir",
+      "type": "promptString",
+      "description": "Folder containing chinese_boiler_dataset/derived/subset_B_1min.csv",
+      "default": "data"
+    },
     {
       "id": "stage2OneStepRun",
       "type": "promptString",

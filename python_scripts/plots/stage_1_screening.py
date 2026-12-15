@@ -1,50 +1,17 @@
+"""Stage 1/MLP screening and neural training diagnostic plots."""
+
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-import warnings
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
 
-from .helpers import *  # noqa: F403
+from .helpers import _downsample_by_step, _safe_filename, _save_figure, first_forecast_output_scale
 
-# Stage 1/MLP screening and neural training diagnostic plots.
-
-def write_univariate_comparison_plots(
-    arima_metrics: pd.DataFrame,
-    mlp_test_comparison: pd.DataFrame,
-    arima_forecasts: pd.DataFrame,
-    mlp_forecasts: pd.DataFrame,
-    output_dir: Path,
-    exponential_smoothing_metrics: pd.DataFrame | None = None,
-    exponential_smoothing_forecasts: pd.DataFrame | None = None,
-    lstm_test_comparison: pd.DataFrame | None = None,
-    lstm_forecasts: pd.DataFrame | None = None,
-) -> None:
-    """Write human-facing comparison plots for univariate model review."""
-    metric_frames = []
-    if not arima_metrics.empty:
-        metric_frames.append(arima_metrics.assign(model_family="ARIMA", split="test"))
-    if exponential_smoothing_metrics is not None and not exponential_smoothing_metrics.empty:
-        metric_frames.append(exponential_smoothing_metrics.assign(model_family="Exponential Smoothing", split="test"))
-    if not mlp_test_comparison.empty and "split" in mlp_test_comparison.columns:
-        test_mlp_metrics = mlp_test_comparison[mlp_test_comparison["split"] == "test"].copy()
-        if not test_mlp_metrics.empty:
-            metric_frames.append(test_mlp_metrics.assign(model_family="MLP"))
-    if lstm_test_comparison is not None and not lstm_test_comparison.empty and "split" in lstm_test_comparison.columns:
-        test_lstm_metrics = lstm_test_comparison[lstm_test_comparison["split"] == "test"].copy()
-        if not test_lstm_metrics.empty:
-            metric_frames.append(test_lstm_metrics.assign(model_family="LSTM"))
-    if metric_frames:
-        comparable_metrics = pd.concat(metric_frames, ignore_index=True)
-        write_univariate_metric_comparison(comparable_metrics, output_dir / "univariate_metric_comparison.png")
-    write_univariate_forecast_overlays(arima_forecasts, mlp_forecasts, output_dir)
-    del exponential_smoothing_forecasts
-    del lstm_forecasts
 
 def write_univariate_metric_comparison(metrics: pd.DataFrame, output_path: Path) -> None:
     if metrics.empty or "r2" not in metrics.columns:
@@ -77,9 +44,7 @@ def write_univariate_metric_comparison(metrics: pd.DataFrame, output_path: Path)
         ax=axis,
         orient="h",
     )
-    axis.set_title("Univariate Test R2 By Candidate")
-    axis.set_xlabel("R2")
-    axis.set_ylabel("Candidate")
+    axis.set(title="Univariate Test R2 By Candidate", xlabel="R2", ylabel="Candidate")
     axis.legend(loc="best", fontsize=8, title="Model")
     _save_figure(fig, output_path)
 
@@ -120,20 +85,9 @@ def write_univariate_forecast_overlays(
             axes[1].plot(arima_zoom["ds"], arima_zoom["forecast"] - arima_zoom["y"], linewidth=1.0, label="ARIMA")
         axes[1].plot(mlp_zoom["ds"], mlp_zoom["forecast"] - mlp_zoom["y"], linewidth=1.0, label="MLP")
         axes[1].axhline(0, color="#333333", linewidth=0.8)
-        axes[1].set_title("Forecast Error")
-        axes[1].set_xlabel("date")
-        axes[1].set_ylabel(f"Forecast - actual ({output_scale})")
+        axes[1].set(title="Forecast Error", xlabel="date", ylabel=f"Forecast - actual ({output_scale})")
         axes[1].legend(loc="upper right", fontsize=8)
         _save_figure(fig, output_dir / f"{granularity}_univariate_forecast_overlay.png")
-
-def first_forecast_output_scale(*frames: pd.DataFrame) -> str:
-    for frame in frames:
-        if "forecast_output_scale" not in frame.columns:
-            continue
-        values = frame["forecast_output_scale"].dropna()
-        if not values.empty:
-            return str(values.iloc[0])
-    return "original"
 
 def write_historical_model_metric_plots(history_frame: pd.DataFrame, output_dir: Path) -> None:
     if history_frame.empty:
@@ -159,9 +113,7 @@ def write_historical_metric_leaderboard(history_frame: pd.DataFrame, output_path
             hue="model_label",
             ax=axis,
         )
-        axis.set_title(f"Historical Test {metric.upper()} By Run")
-        axis.set_xlabel("Run")
-        axis.set_ylabel(metric.upper())
+        axis.set(title=f"Historical Test {metric.upper()} By Run", xlabel="Run", ylabel=metric.upper())
         axis.tick_params(axis="x", rotation=45)
         axis.legend(loc="upper right", fontsize=8)
     _save_figure(fig, output_path)
@@ -182,101 +134,21 @@ def write_test_comparison_metric_plots(
                 continue
             fig, axis = plt.subplots(figsize=(12, 5))
             sns.barplot(data=ordered, x="candidate_label", y=metric, hue="model_variant", ax=axis)
-            axis.set_title(f"Model Variant Comparison - {metric.upper()}")
-            axis.set_xlabel("Candidate")
-            axis.set_ylabel(metric.upper())
+            axis.set(title=f"Model Variant Comparison - {metric.upper()}", xlabel="Candidate", ylabel=metric.upper())
             axis.tick_params(axis="x", rotation=45)
             axis.legend(loc="best", fontsize=8, title="Variant")
             _save_figure(fig, output_dir / f"model_variant_{metric}_comparison.png")
-        return
 
-    screening = test_results.copy()
-    if "split" in screening.columns:
-        screening = screening[screening["split"].astype(str).eq("test")].copy()
-
-    if "r2" in screening.columns and {"granularity", "candidate_label"}.issubset(screening.columns):
-        screening["candidate_short"] = screening.apply(
-            lambda row: str(row["candidate_label"]).replace(f"{row['granularity']}_", ""),
-            axis=1,
-        )
-
-        if "training_smoothing_window" in screening.columns:
-            screening["smoothing_label"] = np.where(
-                screening["training_smoothing_window"].astype(str).eq("none"),
-                "no smoothing",
-                "smoothed",
-            )
-        else:
-            screening["smoothing_label"] = "candidate"
-
-        granularities = [g for g in ["raw", "30s", "1min"] if g in set(screening["granularity"].astype(str))]
-        if granularities:
-            fig, axes = plt.subplots(1, len(granularities), figsize=(6 * len(granularities), 5))
-            axes = list(axes) if len(granularities) > 1 else [axes]
-
-            for axis, granularity in zip(axes, granularities):
-                frame = (
-                    screening[screening["granularity"].astype(str).eq(granularity)]
-                    .sort_values("r2", ascending=False)
-                    .head(8)
-                )
-                sns.barplot(
-                    data=frame,
-                    y="candidate_short",
-                    x="r2",
-                    hue="smoothing_label",
-                    orient="h",
-                    ax=axis,
-                )
-                axis.set_title(f"{granularity} - R2 ranking")
-                axis.set_xlabel("R2")
-                axis.set_ylabel("")
-                axis.legend(loc="best", fontsize=8, title="")
-
-            _save_figure(fig, output_dir / "screening_r2_ranking_by_granularity.png")
-
-        runtime_col = (
-            "training_seconds"
-            if "training_seconds" in screening.columns
-            else "runtime_seconds"
-            if "runtime_seconds" in screening.columns
-            else None
-        )
-
-        fig, axes = plt.subplots(1, 2, figsize=(16, 6))
-
-        if runtime_col is not None:
-            sns.scatterplot(
-                data=screening,
-                x=runtime_col,
-                y="r2",
-                hue="granularity",
-                style="learning_rate_init" if "learning_rate_init" in screening.columns else None,
-                s=70,
-                ax=axes[0],
-            )
-            axes[0].set_title("Runtime vs accuracy")
-            axes[0].set_xlabel("Training seconds")
-            axes[0].set_ylabel("R2")
-            axes[0].legend(loc="best", fontsize=8)
-        else:
-            axes[0].set_visible(False)
-
-        if "learning_rate_init" in screening.columns:
-            sns.boxplot(data=screening, x="learning_rate_init", y="r2", ax=axes[1], color="#4c72b0")
-            axes[1].set_title("Learning-rate robustness")
-            axes[1].set_xlabel("Learning rate")
-            axes[1].set_ylabel("R2")
-        else:
-            axes[1].set_visible(False)
-
-        _save_figure(fig, output_dir / "screening_runtime_and_learning_rate.png")
+    _write_screening_diagnostics(test_results, output_dir)
 
     sort_cols = [
         column
         for column in ["difference_order", "training_smoothing_window", "learning_rate_init"]
         if column in test_results.columns
     ]
+
+    if "granularity" not in test_results.columns:
+        return
 
     for granularity, frame in test_results.groupby("granularity"):
         ordered = frame.sort_values(sort_cols).copy() if sort_cols else frame.copy()
@@ -297,77 +169,129 @@ def write_test_comparison_metric_plots(
                 marker="o",
                 ax=axis,
             )
-            axis.set_title(f"{granularity} - {metric.upper()} by preprocessing candidate")
-            axis.set_xlabel("Candidate")
-            axis.set_ylabel(metric.upper())
+            axis.set(title=f"{granularity} - {metric.upper()} by preprocessing candidate", xlabel="Candidate", ylabel=metric.upper())
             axis.tick_params(axis="x", rotation=60)
             axis.legend(loc="best", fontsize=8)
 
             _save_figure(fig, output_dir / f"{granularity}_{metric}_by_candidate.png")
 
-def write_test_comparison_plots(
-    candidate_forecasts: pd.DataFrame,
-    output_dir: Path,
-    max_points: int = 600,
-) -> None:
-    if candidate_forecasts.empty:
+
+def _write_screening_diagnostics(test_results: pd.DataFrame, output_dir: Path) -> None:
+    # Prefer held-out rows for the screening charts when the saved table identifies a test split.
+    screening = test_results
+    if "split" in screening.columns:
+        test_only = screening[screening["split"].astype(str).eq("test")].copy()
+        if not test_only.empty:
+            screening = test_only
+
+    required = {"r2", "granularity", "candidate_label"}
+    if not required.issubset(screening.columns):
         return
-    required_columns = {"granularity", "candidate_label", "ds", "y", "forecast"}
-    if not required_columns.issubset(candidate_forecasts.columns):
+    screening = screening.assign(r2=pd.to_numeric(screening["r2"], errors="coerce"))
+    screening = screening.dropna(subset=["r2", "granularity", "candidate_label"])
+    if screening.empty:
         return
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    group_columns = ["granularity", "candidate_label"]
-    if "model_variant" in candidate_forecasts.columns:
-        group_columns.append("model_variant")
-    if "learning_rate_init" in candidate_forecasts.columns:
-        group_columns.append("learning_rate_init")
+    def _display_granularity(value: Any) -> str:
+        value_text = str(value)
+        lower = value_text.lower()
+        if lower.endswith("1min") or "1min" in lower:
+            return "1min"
+        if lower.endswith("30s") or "30s" in lower:
+            return "30s"
+        if lower.endswith("raw") or lower == "raw":
+            return "raw"
+        return value_text
 
-    for group_values, frame in candidate_forecasts.groupby(group_columns):
-        group_data = dict(zip(group_columns, group_values if isinstance(group_values, tuple) else (group_values,)))
-        granularity = group_data["granularity"]
-        candidate_label = group_data["candidate_label"]
-        model_variant = str(group_data.get("model_variant", ""))
-        learning_rate_init = group_data.get("learning_rate_init")
-        learning_rate_label = f"lr={learning_rate_init:g}" if learning_rate_init is not None else ""
-        plot_frame = frame.sort_values("ds").head(max_points).copy()
-        if plot_frame.empty:
-            continue
-        output_scale = (
-            str(plot_frame["forecast_output_scale"].iloc[0])
-            if "forecast_output_scale" in plot_frame.columns
-            else "original"
+    def _candidate_short(row: pd.Series) -> str:
+        candidate = str(row["candidate_label"])
+        granularity = str(row["granularity"])
+        display_granularity = str(row["granularity_display"])
+        for prefix in [
+            f"{granularity}_",
+            f"subset_B_{display_granularity}_",
+            f"{display_granularity}_",
+            "subset_B_",
+        ]:
+            if candidate.startswith(prefix):
+                return candidate.replace(prefix, "", 1)
+        return candidate
+
+    screening["granularity_display"] = screening["granularity"].map(_display_granularity)
+    screening["candidate_short"] = screening.apply(_candidate_short, axis=1)
+
+    smoothing_column = next(
+        (column for column in ("training_smoothing_window", "smoothing_window") if column in screening.columns),
+        None,
+    )
+    screening["smoothing_label"] = (
+        np.where(screening[smoothing_column].astype(str).eq("none"), "no smoothing", "smoothed")
+        if smoothing_column
+        else "candidate"
+    )
+
+    preferred_order = ["raw", "30s", "1min"]
+    available = list(dict.fromkeys(screening["granularity_display"].astype(str).tolist()))
+    granularities = [item for item in preferred_order if item in available]
+    granularities.extend([item for item in available if item not in granularities])
+
+    if granularities:
+        fig, axes = plt.subplots(1, len(granularities), figsize=(6 * len(granularities), 5))
+        axes = list(axes) if len(granularities) > 1 else [axes]
+
+        for axis, granularity in zip(axes, granularities):
+            frame = (
+                screening[screening["granularity_display"].astype(str).eq(granularity)]
+                .sort_values("r2", ascending=False)
+                .head(8)
+            )
+            if frame.empty:
+                axis.set_visible(False)
+                continue
+
+            sns.barplot(
+                data=frame,
+                y="candidate_short",
+                x="r2",
+                hue="smoothing_label",
+                orient="h",
+                ax=axis,
+            )
+            axis.set(title=f"{granularity} - R2 ranking", xlabel="R2", ylabel="")
+            axis.legend(loc="best", fontsize=8, title="")
+
+        _save_figure(fig, output_dir / "screening_r2_ranking_by_granularity.png")
+
+    runtime_col = next(
+        (column for column in ("training_seconds", "runtime_seconds", "fit_seconds") if column in screening.columns),
+        None,
+    )
+
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+    if runtime_col is not None:
+        sns.scatterplot(
+            data=screening,
+            x=runtime_col,
+            y="r2",
+            hue="granularity_display",
+            style="learning_rate_init" if "learning_rate_init" in screening.columns else None,
+            s=70,
+            ax=axes[0],
         )
-        y_label = "Scaled target" if output_scale == "scaled" else "Target"
+        axes[0].set(title="Runtime vs accuracy", xlabel="Training seconds", ylabel="R2")
+        axes[0].legend(loc="best", fontsize=8, title="Granularity")
+    else:
+        axes[0].set_visible(False)
 
-        fig, axes = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
-        axes[0].plot(plot_frame["ds"], plot_frame["y"], color="#222222", linewidth=1.1, label="actual")
-        axes[0].plot(plot_frame["ds"], plot_frame["forecast"], color="#1f4b99", linewidth=1.0, label="forecast")
-        title_parts = [part for part in [model_variant, learning_rate_label] if part]
-        title_suffix = f" - {' - '.join(title_parts)}" if title_parts else ""
-        axes[0].set_title(f"{granularity} - {candidate_label}{title_suffix} Test Comparison")
-        axes[0].set_ylabel(y_label)
-        axes[0].legend(loc="upper right", fontsize=8)
+    if "learning_rate_init" in screening.columns:
+        sns.boxplot(data=screening, x="learning_rate_init", y="r2", ax=axes[1], color="#4c72b0")
+        axes[1].set(title="Learning-rate robustness", xlabel="Learning rate", ylabel="R2")
+    else:
+        axes[1].set_visible(False)
 
-        axes[1].plot(
-            plot_frame["ds"],
-            plot_frame["forecast"] - plot_frame["y"],
-            color="#b24d2b",
-            linewidth=1.0,
-            label="forecast - actual",
-        )
-        axes[1].axhline(0, color="#333333", linewidth=0.8)
-        axes[1].set_title("Test Comparison Error")
-        axes[1].set_xlabel("date")
-        axes[1].set_ylabel(f"Forecast - actual ({output_scale})")
-        axes[1].legend(loc="upper right", fontsize=8)
+    _save_figure(fig, output_dir / "screening_runtime_and_learning_rate.png")
 
-        safe_label = str(candidate_label).replace("/", "-").replace("\\", "-")
-        safe_variant = _safe_filename(model_variant) if model_variant else ""
-        safe_lr = learning_rate_label.replace("=", "_").replace(".", "p")
-        filename_parts = [safe_label, safe_variant, safe_lr, "test_comparison"]
-        filename = "_".join(part for part in filename_parts if part) + ".png"
-        _save_figure(fig, output_dir / str(granularity) / filename)
 
 def write_mlp_training_diagnostic_plots(
     training_history: pd.DataFrame,
@@ -461,9 +385,7 @@ def write_mlp_grouped_training_curves(
             ax=axis,
             linewidth=1.2,
         )
-        axis.set_title(f"{granularity} {model_label} {title_suffix}")
-        axis.set_xlabel("Training step")
-        axis.set_ylabel(y_label)
+        axis.set(title=f"{granularity} {model_label} {title_suffix}", xlabel="Training step", ylabel=y_label)
         axis.legend(loc="best", fontsize=8, title="Configuration")
         _save_figure(fig, output_dir / f"{granularity}_{filename_suffix}.png")
 
@@ -515,9 +437,7 @@ def write_mlp_convergence_line_plots(
             ax=axis,
             linewidth=1.2,
         )
-        axis.set_title(f"{granularity} - {candidate_label} {model_label} Training Convergence")
-        axis.set_xlabel("Training step")
-        axis.set_ylabel("Rolling train loss")
+        axis.set(title=f"{granularity} - {candidate_label} {model_label} Training Convergence", xlabel="Training step", ylabel="Rolling train loss")
         axis.legend(loc="best", fontsize=8, title="Configuration")
     _save_figure(fig, output_dir / "all_candidates_convergence.png")
 
@@ -532,6 +452,7 @@ def write_mlp_training_summary_plot(
     if "model_variant" in training_history.columns:
         group_columns.append("model_variant")
     group_columns.append("learning_rate_init")
+    # Keep one final row per configuration. Its best_train_loss is the minimum recorded during training.
     final_loss = (
         training_history.sort_values("step")
         .groupby(group_columns, as_index=False)
@@ -556,9 +477,7 @@ def write_mlp_training_summary_plot(
         style="learning_rate_init",
         ax=axes[0],
     )
-    axes[0].set_title("Final Loss vs Best Loss")
-    axes[0].set_xlabel("Final train loss")
-    axes[0].set_ylabel("Best train loss")
+    axes[0].set(title="Final Loss vs Best Loss", xlabel="Final train loss", ylabel="Best train loss")
     axes[0].legend(loc="best", fontsize=8)
 
     if "mae" in summary.columns and summary["mae"].notna().any():
@@ -570,9 +489,7 @@ def write_mlp_training_summary_plot(
             style="learning_rate_init",
             ax=axes[1],
         )
-        axes[1].set_title("Best Train Loss vs Test MAE")
-        axes[1].set_xlabel("Best train loss")
-        axes[1].set_ylabel("Test MAE")
+        axes[1].set(title="Best Train Loss vs Test MAE", xlabel="Best train loss", ylabel="Test MAE")
         axes[1].legend(loc="best", fontsize=8)
     else:
         sns.scatterplot(
@@ -582,9 +499,7 @@ def write_mlp_training_summary_plot(
             hue="granularity",
             ax=axes[1],
         )
-        axes[1].set_title("Best Train Loss By Learning Rate")
-        axes[1].set_xlabel("Learning rate")
-        axes[1].set_ylabel("Best train loss")
+        axes[1].set(title="Best Train Loss By Learning Rate", xlabel="Learning rate", ylabel="Best train loss")
         axes[1].legend(loc="best", fontsize=8)
     _save_figure(fig, output_path)
 
@@ -593,9 +508,123 @@ def write_model_history_plot(model_key: str, model_frame: pd.DataFrame, output_p
     ordered = model_frame.sort_values(["granularity", "run_created_at", "run_id"])
     for axis, metric in zip(axes, ["mae", "rmse"]):
         sns.barplot(data=ordered, x="run_label", y=metric, hue="granularity", ax=axis)
-        axis.set_title(f"{model_key} Test {metric.upper()} Across Runs")
-        axis.set_xlabel("Run")
-        axis.set_ylabel(metric.upper())
+        axis.set(title=f"{model_key} Test {metric.upper()} Across Runs", xlabel="Run", ylabel=metric.upper())
         axis.tick_params(axis="x", rotation=45)
         axis.legend(loc="upper right", fontsize=8)
     _save_figure(fig, output_path)
+
+
+def write_univariate_comparison_plots(
+    arima_metrics: pd.DataFrame,
+    mlp_test_comparison: pd.DataFrame,
+    arima_forecasts: pd.DataFrame,
+    mlp_forecasts: pd.DataFrame,
+    output_dir: Path,
+    exponential_smoothing_metrics: pd.DataFrame | None = None,
+    exponential_smoothing_forecasts: pd.DataFrame | None = None,
+    lstm_test_comparison: pd.DataFrame | None = None,
+    lstm_forecasts: pd.DataFrame | None = None,
+) -> None:
+    """Write human-facing comparison plots for univariate model review."""
+    metric_frames = []
+    if not arima_metrics.empty:
+        metric_frames.append(arima_metrics.assign(model_family="ARIMA", split="test"))
+    if exponential_smoothing_metrics is not None and not exponential_smoothing_metrics.empty:
+        metric_frames.append(exponential_smoothing_metrics.assign(model_family="Exponential Smoothing", split="test"))
+    if not mlp_test_comparison.empty and "split" in mlp_test_comparison.columns:
+        test_mlp_metrics = mlp_test_comparison[mlp_test_comparison["split"] == "test"].copy()
+        if not test_mlp_metrics.empty:
+            metric_frames.append(test_mlp_metrics.assign(model_family="MLP"))
+    if lstm_test_comparison is not None and not lstm_test_comparison.empty and "split" in lstm_test_comparison.columns:
+        test_lstm_metrics = lstm_test_comparison[lstm_test_comparison["split"] == "test"].copy()
+        if not test_lstm_metrics.empty:
+            metric_frames.append(test_lstm_metrics.assign(model_family="LSTM"))
+    if metric_frames:
+        comparable_metrics = pd.concat(metric_frames, ignore_index=True)
+        write_univariate_metric_comparison(comparable_metrics, output_dir / "univariate_metric_comparison.png")
+    write_univariate_forecast_overlays(arima_forecasts, mlp_forecasts, output_dir)
+    del exponential_smoothing_forecasts
+    del lstm_forecasts
+
+
+def write_test_comparison_plots(
+    candidate_forecasts: pd.DataFrame,
+    output_dir: Path,
+    max_points: int = 600,
+) -> None:
+    if candidate_forecasts.empty:
+        return
+    required_columns = {"granularity", "candidate_label", "ds", "y", "forecast"}
+    if not required_columns.issubset(candidate_forecasts.columns):
+        return
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    group_columns = ["granularity", "candidate_label"]
+    if "model_variant" in candidate_forecasts.columns:
+        group_columns.append("model_variant")
+    if "learning_rate_init" in candidate_forecasts.columns:
+        group_columns.append("learning_rate_init")
+
+    for group_values, frame in candidate_forecasts.groupby(group_columns):
+        group_data = dict(zip(group_columns, group_values if isinstance(group_values, tuple) else (group_values,)))
+        granularity = group_data["granularity"]
+        candidate_label = group_data["candidate_label"]
+        model_variant = str(group_data.get("model_variant", ""))
+        learning_rate_init = group_data.get("learning_rate_init")
+        learning_rate_label = f"lr={learning_rate_init:g}" if learning_rate_init is not None else ""
+        plot_frame = frame.sort_values("ds").head(max_points).copy()
+        if plot_frame.empty:
+            continue
+        output_scale = (
+            str(plot_frame["forecast_output_scale"].iloc[0])
+            if "forecast_output_scale" in plot_frame.columns
+            else "original"
+        )
+        y_label = "Scaled target" if output_scale == "scaled" else "Target"
+
+        fig, axes = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
+        axes[0].plot(plot_frame["ds"], plot_frame["y"], color="#222222", linewidth=1.1, label="actual")
+        axes[0].plot(plot_frame["ds"], plot_frame["forecast"], color="#1f4b99", linewidth=1.0, label="forecast")
+        title_parts = [part for part in [model_variant, learning_rate_label] if part]
+        title_suffix = f" - {' - '.join(title_parts)}" if title_parts else ""
+        axes[0].set_title(f"{granularity} - {candidate_label}{title_suffix} Test Comparison")
+        axes[0].set_ylabel(y_label)
+        axes[0].legend(loc="upper right", fontsize=8)
+
+        axes[1].plot(
+            plot_frame["ds"],
+            plot_frame["forecast"] - plot_frame["y"],
+            color="#b24d2b",
+            linewidth=1.0,
+            label="forecast - actual",
+        )
+        axes[1].axhline(0, color="#333333", linewidth=0.8)
+        axes[1].set(title="Test Comparison Error", xlabel="date", ylabel=f"Forecast - actual ({output_scale})")
+        axes[1].legend(loc="upper right", fontsize=8)
+
+        safe_label = str(candidate_label).replace("/", "-").replace("\\", "-")
+        safe_variant = _safe_filename(model_variant) if model_variant else ""
+        safe_lr = learning_rate_label.replace("=", "_").replace(".", "p")
+        filename_parts = [safe_label, safe_variant, safe_lr, "test_comparison"]
+        filename = "_".join(part for part in filename_parts if part) + ".png"
+        _save_figure(fig, output_dir / str(granularity) / filename)
+
+
+def write_univariate_neural_diagnostics(
+    mlp_results: dict[str, pd.DataFrame],
+    lstm_results: dict[str, pd.DataFrame],
+    plots_dir: Path,
+) -> None:
+    """Write the shared MLP/LSTM diagnostics from the tables returned by each run."""
+    for family, results in (("mlp", mlp_results), ("lstm", lstm_results)):
+        # Preserve the original MLP output paths used by archived reviews.
+        prefix = "" if family == "mlp" else f"{family}_"
+        test_metrics = results[f"{family}_test_comparison"]
+        write_test_comparison_metric_plots(test_metrics, plots_dir / f"{prefix}test_comparison_metrics")
+        write_test_comparison_plots(results[f"{family}_forecasts"], plots_dir / f"{prefix}test_comparison")
+        write_mlp_training_diagnostic_plots(
+            results[f"{family}_training_history"],
+            test_metrics,
+            plots_dir / f"{prefix}training_diagnostics",
+            model_label=family.upper(),
+        )

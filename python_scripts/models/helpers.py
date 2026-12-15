@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """Shared forecasting helpers.
 
 This module intentionally contains cross-model plumbing only: candidate
@@ -9,82 +7,44 @@ modules (`mlp`, `lstm`, `arimax`, `ets`) so reviewers can inspect one modeling
 approach without reading every other approach.
 """
 
-import warnings
-from queue import Empty
-from multiprocessing import get_context
-from multiprocessing.queues import Queue
+from __future__ import annotations
+
 from datetime import timedelta
 from pathlib import Path
-from time import perf_counter
 from typing import Any, TypedDict, cast
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
-from neuralforecast import NeuralForecast
-from neuralforecast.models import LSTM as NeuralForecastLSTM
-from neuralforecast.models import MLP as NeuralForecastMLP
-from scipy.optimize import minimize_scalar
-from statsforecast import StatsForecast
-from statsforecast.models import ARIMA, AutoETS, Holt, SimpleExponentialSmoothingOptimized
 
-try:
-    from preprocessing.exploration import build_forecast_metric_row, forecast_metrics
-    from plots import (
-        write_mlp_training_diagnostic_plots,
-        write_stage3_arima_review,
-        write_stage3_exponential_smoothing_review,
-        write_test_comparison_metric_plots,
-        write_test_comparison_plots,
-        write_univariate_comparison_plots,
-    )
-    from preprocessing import (
-        Scaler,
-        apply_linear_scaler,
-        apply_standard_scaler,
-        build_forecasting_frame,
-        change_granularity,
-        fit_linear_scaler,
-        fit_standard_scaler,
-        infer_exogenous_columns,
-        split_train_test,
-        standardize_columns,
-        statsforecast_frequency,
-        steps_for_duration,
-    )
-except ImportError:  # pragma: no cover - package import path
-    from ..preprocessing.exploration import build_forecast_metric_row, forecast_metrics
-    from ..plots import (
-        write_mlp_training_diagnostic_plots,
-        write_stage3_arima_review,
-        write_stage3_exponential_smoothing_review,
-        write_test_comparison_metric_plots,
-        write_test_comparison_plots,
-        write_univariate_comparison_plots,
-    )
-    from ..preprocessing import (
-        Scaler,
-        apply_linear_scaler,
-        apply_standard_scaler,
-        build_forecasting_frame,
-        change_granularity,
-        fit_linear_scaler,
-        fit_standard_scaler,
-        infer_exogenous_columns,
-        split_train_test,
-        standardize_columns,
-        statsforecast_frequency,
-        steps_for_duration,
-    )
+from ..forecasting.artifacts import write_csv_output
+from ..preprocessing.exploration import build_forecast_metric_row, forecast_metrics
+from ..preprocessing import (
+    Scaler,
+    apply_linear_scaler,
+    build_forecasting_frame,
+    change_granularity,
+    fit_linear_scaler,
+    split_train_test,
+    standardize_columns,
+    statsforecast_frequency,
+    steps_for_duration,
+)
+
 
 class WindowBundle(TypedDict):
+    """Named keys for the features, targets and timestamps of aligned forecast windows."""
     x: pd.DataFrame
     y_model: pd.Series
     target_dates: pd.Series
     y_actual: pd.Series
     prev_y_1: pd.Series
     prev_y_2: pd.Series
+
+def configured_multivariate_feature_sets(analysis_policy: dict[str, Any]) -> list[str]:
+    feature_sets = analysis_policy.get("feature_sets", ["subset_B"])
+    if not isinstance(feature_sets, list) or not feature_sets:
+        raise ValueError("multivariate.feature_sets must contain at least one feature set.")
+    return [str(feature_set) for feature_set in feature_sets]
 
 def build_univariate_preparation_candidates(
     datasets: dict[str, pd.DataFrame],
@@ -134,7 +94,7 @@ def build_univariate_preparation_candidates(
         )
 
         for difference_order in difference_orders:
-            transformed_frame = build_transformed_mlp_frame(split_frame, difference_order)
+            transformed_frame = build_transformed_mlp_frame(split_frame, difference_order, frequency)
             for smoothing_window in smoothing_windows_for_granularity(protocol, granularity):
                 if smoothing_window != "none":
                     try:
@@ -142,7 +102,7 @@ def build_univariate_preparation_candidates(
                     except ValueError:
                         continue
                 prepared_frame = apply_train_only_smoothing(transformed_frame, smoothing_window, frequency)
-                scaling_summary = build_pre_aggregation_scaling_summary(
+                scaler_row = describe_pre_aggregation_scaling(
                     prepared_frame,
                     scaler,
                     granularity,
@@ -152,11 +112,11 @@ def build_univariate_preparation_candidates(
                     difference_order,
                     smoothing_window,
                 )
-                scaling_summaries.append(scaling_summary)
-                scaler_row = scaling_summary.iloc[0].to_dict()
+                # The candidate keeps the scaler fields for inversion. The table is built once for export.
+                scaling_summaries.append(scaler_row)
                 candidate_label = build_candidate_label(granularity, difference_order, smoothing_window)
-                train_windows = build_prepared_windows(prepared_frame, "train", lookback_steps, horizon_steps)
-                test_windows = build_prepared_windows(prepared_frame, "test", lookback_steps, horizon_steps)
+                train_windows = build_prepared_windows(prepared_frame, "train", lookback_steps, horizon_steps, frequency)
+                test_windows = build_prepared_windows(prepared_frame, "test", lookback_steps, horizon_steps, frequency)
                 candidate_specs.append(
                     {
                         "candidate_label": candidate_label,
@@ -192,7 +152,7 @@ def build_univariate_preparation_candidates(
                     }
                 )
 
-    scaling_summary_frame = pd.concat(scaling_summaries, ignore_index=True) if scaling_summaries else pd.DataFrame()
+    scaling_summary_frame = pd.DataFrame(scaling_summaries)
     mlp_window_summary = pd.DataFrame(window_rows)
     return candidate_specs, scaling_summary_frame, mlp_window_summary
 
@@ -271,7 +231,8 @@ def mlp_candidate_settings(candidate: dict[str, Any], mlp_config: dict[str, Any]
         return dict(candidate_settings[candidate_label])
     return {}
 
-def arima_granularity_run_order(granularity: str) -> int:
+def granularity_run_order(granularity: str) -> int:
+    # Run coarser series first because they have fewer rows to fit.
     order = {"1min": 0, "30s": 1, "raw": 2}
     return order.get(granularity, 99)
 
@@ -351,7 +312,7 @@ def aggregate_forecasting_split(
     )[["ds", "y"]].rename(columns={"y": "y_scaled"})
     return forecast_frame.merge(scaled_frame, on="ds", how="inner")
 
-def build_pre_aggregation_scaling_summary(
+def describe_pre_aggregation_scaling(
     prepared_frame: pd.DataFrame,
     scaler: Scaler,
     granularity: str,
@@ -360,55 +321,48 @@ def build_pre_aggregation_scaling_summary(
     scaling_method: str,
     difference_order: int,
     smoothing_window: str,
-) -> pd.DataFrame:
-    """Describe the raw-train scaler applied before aggregation."""
+) -> dict[str, Any]:
+    """Return scaler parameters and split evidence for a prepared candidate."""
     train_mask = prepared_frame["split"] == "train"
     test_mask = prepared_frame["split"] == "test"
     train_values = prepared_frame.loc[train_mask, "model_series"].dropna()
-    return pd.DataFrame(
-        [
-            {
-                "granularity": granularity,
-                "frequency": frequency,
-                "target_column": target_column,
-                "scaler": scaling_method,
-                "fit_split": "train",
-                "scaled_series": "raw_target_before_aggregation",
-                "difference_order": int(difference_order),
-                "transform_name": transform_name_for_order(difference_order),
-                "training_smoothing_window": smoothing_window,
-                "train_rows": int(train_mask.sum()),
-                "test_rows": int(test_mask.sum()),
-                "train_non_null_rows": int(train_values.size),
-                "train_mean": scaler.get("mean", np.nan),
-                "train_std": scaler.get("std", np.nan),
-                "train_min": scaler.get("min"),
-                "train_max": scaler.get("max"),
-                "train_scale": float(scaler.get("scale", np.nan)),
-                "train_start": prepared_frame.loc[train_mask, "ds"].iloc[0],
-                "train_end": prepared_frame.loc[train_mask, "ds"].iloc[-1],
-                "test_start": prepared_frame.loc[test_mask, "ds"].iloc[0],
-                "test_end": prepared_frame.loc[test_mask, "ds"].iloc[-1],
-            }
-        ]
-    )
+    return {
+        "granularity": granularity,
+        "frequency": frequency,
+        "target_column": target_column,
+        "scaler": scaling_method,
+        "fit_split": "train",
+        "scaled_series": "raw_target_before_aggregation",
+        "difference_order": int(difference_order),
+        "transform_name": transform_name_for_order(difference_order),
+        "training_smoothing_window": smoothing_window,
+        "train_rows": int(train_mask.sum()),
+        "test_rows": int(test_mask.sum()),
+        "train_non_null_rows": int(train_values.size),
+        "train_mean": scaler.get("mean", np.nan),
+        "train_std": scaler.get("std", np.nan),
+        "train_min": scaler.get("min"),
+        "train_max": scaler.get("max"),
+        "train_scale": float(scaler.get("scale", np.nan)),
+        "train_start": prepared_frame.loc[train_mask, "ds"].iloc[0],
+        "train_end": prepared_frame.loc[train_mask, "ds"].iloc[-1],
+        "test_start": prepared_frame.loc[test_mask, "ds"].iloc[0],
+        "test_end": prepared_frame.loc[test_mask, "ds"].iloc[-1],
+    }
 
-def build_transformed_mlp_frame(frame: pd.DataFrame, difference_order: int) -> pd.DataFrame:
+def build_transformed_mlp_frame(frame: pd.DataFrame, difference_order: int, frequency: str) -> pd.DataFrame:
+    if difference_order not in (0, 1, 2):
+        raise ValueError(f"Unsupported difference order '{difference_order}'.")
+    step = pd.to_timedelta(frequency)
     transformed = frame.copy()
-    transformed["model_series"] = np.nan
-    for split in ["train", "test"]:
-        mask = transformed["split"] == split
-        series = transformed.loc[mask, "y_scaled"].reset_index(drop=True)
-        if difference_order == 0:
-            transformed_series = series
-        elif difference_order == 1:
-            transformed_series = series.diff()
-        elif difference_order == 2:
-            transformed_series = series.diff().diff()
-        else:
-            raise ValueError(f"Unsupported difference order '{difference_order}'.")
-        transformed.loc[mask, "model_series"] = transformed_series.to_numpy()
+    # Restart differencing at split boundaries and after gaps in the sampling grid.
+    segments = (frame["split"].ne(frame["split"].shift()) | frame["ds"].diff().ne(step)).cumsum()
+    values = frame["y_scaled"]
+    for _ in range(difference_order):
+        values = values.groupby(segments).diff()
+    transformed["model_series"] = values
     return transformed
+
 
 def apply_train_only_smoothing(
     transformed_frame: pd.DataFrame,
@@ -422,9 +376,11 @@ def apply_train_only_smoothing(
 
     window_steps = steps_for_duration(smoothing_window, frequency)
     train_mask = prepared["split"] == "train"
-    train_series = prepared.loc[train_mask, "model_series"].reset_index(drop=True)
-    prepared.loc[train_mask, "model_series"] = (
-        train_series.rolling(window=window_steps, min_periods=window_steps).mean().to_numpy()
+    train_dates = prepared.loc[train_mask, "ds"]
+    segments = train_dates.diff().ne(pd.to_timedelta(frequency)).cumsum()
+    train_series = prepared.loc[train_mask, "model_series"]
+    prepared.loc[train_mask, "model_series"] = train_series.groupby(segments).transform(
+        lambda values: values.rolling(window_steps, min_periods=window_steps).mean(),
     )
     return prepared
 
@@ -433,6 +389,7 @@ def build_prepared_windows(
     split: str,
     lookback_steps: int,
     horizon_steps: int,
+    frequency: str,
 ) -> WindowBundle:
     """Convert one prepared split into lag windows and aligned forecast targets."""
     split_frame = prepared_frame[prepared_frame["split"] == split].reset_index(drop=True)
@@ -455,13 +412,14 @@ def build_prepared_windows(
     prev_y_2 = []
 
     series = split_frame["model_series"].reset_index(drop=True)
+    segments = split_frame["ds"].diff().ne(pd.to_timedelta(frequency)).cumsum().to_numpy()
     for start in range(row_count):
         lag_slice = series.iloc[start : start + lookback_steps]
         target_position = start + lookback_steps + horizon_steps - 1
         target_value = series.iloc[target_position]
         if lag_slice.isna().any() or pd.isna(target_value):
             continue
-        if target_position - 1 < 0:
+        if segments[start] != segments[target_position]:
             continue
         x_rows.append(lag_slice.to_list())
         y_model_rows.append(float(target_value))
@@ -536,16 +494,36 @@ def build_training_summary_frame(training_history: pd.DataFrame, test_metrics: p
         )
     return summary.sort_values(group_columns).reset_index(drop=True)
 
+def index_forecast_observations(
+    candidate: dict[str, Any],
+) -> tuple[pd.DataFrame, dict[pd.Timestamp, int]]:
+    """Index each candidate once for repeated forecast reconstruction."""
+    prepared_frame = cast(pd.DataFrame, candidate["prepared_frame"]).reset_index(drop=True)
+    positions = {date: position for position, date in enumerate(pd.to_datetime(prepared_frame["ds"]))}
+    return prepared_frame, positions
+
+
 def reconstruct_neuralforecast_path(
     predicted_model_values: pd.Series,
     cutoff: pd.Timestamp,
     target_date: pd.Timestamp,
     candidate: dict[str, Any],
     output_scale: str = "original",
+    *,
+    indexed_observations: tuple[pd.DataFrame, dict[pd.Timestamp, int]] | None = None,
 ) -> tuple[float, float]:
-    prepared_frame = cast(pd.DataFrame, candidate["prepared_frame"]).reset_index(drop=True)
+    if indexed_observations is None:
+        indexed_observations = index_forecast_observations(candidate)
+    prepared_frame, date_to_position = indexed_observations
     scaler_row = cast(dict[str, Any], candidate["scaler_row"])
-    date_to_position = {value: index for index, value in enumerate(pd.to_datetime(prepared_frame["ds"]))}
+    horizon_steps = candidate.get("horizon_steps")
+    frequency = candidate.get("frequency")
+    if cutoff >= target_date:
+        raise ValueError("Forecast issuance must precede the target.")
+    if horizon_steps is not None and frequency is not None:
+        step = pd.to_timedelta(str(frequency))
+        if target_date - cutoff != int(horizon_steps) * step or len(predicted_model_values) != int(horizon_steps):
+            raise ValueError("Forecast path must span the configured horizon from issuance to target.")
     cutoff_position = date_to_position[pd.Timestamp(cutoff)]
     target_position = date_to_position[pd.Timestamp(target_date)]
     actual_original = _frame_float(prepared_frame, target_position, "y")
@@ -566,9 +544,13 @@ def reconstruct_neuralforecast_path(
         return output_reconstructed_scaled_value(current_value, scaler_row, output_scale), actual_value
 
     if difference_order == 2:
-        if cutoff_position - 1 < 0:
-            raise ValueError("Second-difference inverse forecast requires one observed value before the cutoff.")
-        previous_2 = scale_original_value(_frame_float(prepared_frame, cutoff_position - 1, "y"), scaler_row)
+        previous_position = cutoff_position - 1
+        if frequency is not None:
+            previous_at = cutoff - pd.to_timedelta(str(frequency))
+            previous_position = date_to_position.get(previous_at, -1)
+        if previous_position < 0:
+            raise ValueError("Second-difference inverse forecast requires the previous observed slot.")
+        previous_2 = scale_original_value(_frame_float(prepared_frame, previous_position, "y"), scaler_row)
         previous_1 = scale_original_value(_frame_float(prepared_frame, cutoff_position, "y"), scaler_row)
         forecast_second_differences = predicted_model_values.reset_index(drop=True)
         for predicted_second_difference in forecast_second_differences:
@@ -753,6 +735,22 @@ def rolling_max_windows_for_granularity(
         return None
     return int(default_max_windows)
 
+def contiguous_history_at(
+    observations: pd.DataFrame,
+    cutoff: pd.Timestamp,
+    step: pd.Timedelta,
+) -> pd.DataFrame:
+    """Return the consecutive history ending exactly at the issue time."""
+    dates = observations["ds"]
+    end = int(dates.searchsorted(cutoff, side="right"))
+    history = observations.iloc[:end]
+    if history.empty or history["ds"].iloc[-1] != cutoff:
+        return history.iloc[:0]
+    gaps = history["ds"].diff().iloc[1:].ne(step).to_numpy().nonzero()[0]
+    start = int(gaps[-1]) + 1 if len(gaps) else 0
+    return history.iloc[start:]
+
+
 def build_rolling_persistence_baseline(
     prepared_frame: pd.DataFrame,
     candidate: dict[str, Any],
@@ -764,18 +762,19 @@ def build_rolling_persistence_baseline(
     del model_alias
     prepared = prepared_frame.reset_index(drop=True)
     scaler_row = cast(dict[str, Any], candidate["scaler_row"])
-    horizon_steps = int(candidate["horizon_steps"])
-    date_to_position = {pd.Timestamp(value): index for index, value in enumerate(pd.to_datetime(prepared["ds"]))}
+    horizon = int(candidate["horizon_steps"]) * pd.to_timedelta(str(candidate["frequency"]))
+    actual_by_date = prepared.set_index("ds")["y"]
     records = []
     for target_date in pd.to_datetime(target_dates).reset_index(drop=True):
-        target_position = date_to_position[pd.Timestamp(target_date)]
-        cutoff_position = target_position - horizon_steps
-        if cutoff_position < 0:
+        cutoff = target_date - horizon
+        last_observed = actual_by_date.get(cutoff)
+        if pd.isna(last_observed):
             continue
-        actual = output_value_for_scale(_frame_float(prepared, target_position, "y"), scaler_row, output_scale)
-        forecast = output_value_for_scale(_frame_float(prepared, cutoff_position, "y"), scaler_row, output_scale)
-        records.append({"ds": pd.Timestamp(target_date), "y": actual, "forecast": forecast})
-    return pd.DataFrame(records)
+        actual = output_value_for_scale(float(actual_by_date.at[target_date]), scaler_row, output_scale)
+        forecast = output_value_for_scale(float(last_observed), scaler_row, output_scale)
+        records.append({"issued_at": cutoff, "ds": target_date, "y": actual, "forecast": forecast})
+    return pd.DataFrame(records, columns=["issued_at", "ds", "y", "forecast"])
+
 
 def build_candidate_train_test_frames(prepared_frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return train/test StatsForecast frames for a prepared univariate candidate."""
@@ -855,12 +854,6 @@ def apply_direct_forecast_output_scale(
     scaled["forecast_output_scaler"] = scaling_method
     return scaled
 
-def write_csv_output(frame: pd.DataFrame, output_path: Path) -> None:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = output_path.with_name(f".{output_path.name}.tmp")
-    frame.to_csv(temp_path, index=False)
-    temp_path.replace(output_path)
-
 def read_existing_csv_output(path: Path) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame()
@@ -871,89 +864,3 @@ def _frame_float(frame: pd.DataFrame, row_index: int, column: str) -> float:
     if pd.isna(value):
         return float("nan")
     return float(value)
-
-
-__all__ = [
-    "WindowBundle",
-    "build_univariate_preparation_candidates",
-    "select_configured_candidate_specs",
-    "candidate_selection_key",
-    "learning_rates_for_candidate",
-    "mlp_candidate_settings",
-    "arima_granularity_run_order",
-    "add_scaled_target",
-    "build_split_first_granularity_frame",
-    "resampling_policy_with_fixed_origin",
-    "aggregate_forecasting_split",
-    "build_pre_aggregation_scaling_summary",
-    "build_transformed_mlp_frame",
-    "apply_train_only_smoothing",
-    "build_prepared_windows",
-    "build_training_history_frame",
-    "build_loss_history_frame",
-    "build_training_summary_frame",
-    "reconstruct_neuralforecast_path",
-    "build_inverse_windows_for_dates",
-    "reconstruct_prepared_predictions",
-    "inverse_prepared_predictions",
-    "actual_values_for_output_scale",
-    "output_value_for_scale",
-    "output_reconstructed_scaled_value",
-    "scaled_or_original_values",
-    "inverse_scale_values",
-    "inverse_scale_value",
-    "scale_original_values",
-    "scale_original_value",
-    "format_learning_rate_alias",
-    "limit_sequence",
-    "format_duration",
-    "build_candidate_label",
-    "smoothing_windows_for_granularity",
-    "transform_name_for_order",
-    "rolling_target_positions",
-    "rolling_max_windows_for_granularity",
-    "build_rolling_persistence_baseline",
-    "build_candidate_train_test_frames",
-    "build_generic_forecast_metric_row",
-    "protocol_train_test_boundary",
-    "add_forecast_metadata",
-    "apply_direct_forecast_output_scale",
-    "write_csv_output",
-    "read_existing_csv_output",
-    "_frame_float",
-    "warnings",
-    "Empty",
-    "get_context",
-    "Queue",
-    "timedelta",
-    "Path",
-    "perf_counter",
-    "Any",
-    "TypedDict",
-    "cast",
-    "np",
-    "pd",
-    "NeuralForecast",
-    "NeuralForecastLSTM",
-    "NeuralForecastMLP",
-    "minimize_scalar",
-    "StatsForecast",
-    "ARIMA",
-    "AutoETS",
-    "Holt",
-    "SimpleExponentialSmoothingOptimized",
-    "build_forecast_metric_row",
-    "forecast_metrics",
-    "Scaler",
-    "apply_linear_scaler",
-    "apply_standard_scaler",
-    "build_forecasting_frame",
-    "change_granularity",
-    "fit_linear_scaler",
-    "fit_standard_scaler",
-    "infer_exogenous_columns",
-    "split_train_test",
-    "standardize_columns",
-    "statsforecast_frequency",
-    "steps_for_duration",
-]

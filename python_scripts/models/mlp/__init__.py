@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """MLP model implementation.
 
 This module contains the Stage 1 screening MLP, Stage 2 baseline MLP, and Stage
@@ -7,7 +5,32 @@ This module contains the Stage 1 screening MLP, Stage 2 baseline MLP, and Stage
 same selected preprocessing candidates can be reused by LSTM, ARIMA, and ETS.
 """
 
-from ..helpers import *  # noqa: F403
+from __future__ import annotations
+
+from pathlib import Path
+from time import perf_counter
+from typing import Any, cast
+import warnings
+
+import numpy as np
+import pandas as pd
+
+from ...forecasting.artifacts import write_csv_output
+from ..helpers import (
+    WindowBundle,
+    build_training_history_frame,
+    build_training_summary_frame,
+    format_duration,
+    format_learning_rate_alias,
+    learning_rates_for_candidate,
+    limit_sequence,
+    mlp_candidate_settings,
+    index_forecast_observations,
+    reconstruct_neuralforecast_path,
+    select_configured_candidate_specs,
+)
+from ...preprocessing.exploration import forecast_metrics
+
 
 def run_mlp_test_comparison(
     candidate_specs: list[dict[str, Any]],
@@ -271,6 +294,9 @@ def forecast_neural_mlp_candidate(
     mlp_config: dict[str, Any],
 ) -> tuple[pd.DataFrame, list[str], pd.DataFrame]:
     """Fit one NeuralForecast MLP on train data and score the chronological test window."""
+    from neuralforecast import NeuralForecast
+    from neuralforecast.models import MLP
+
     prepared = candidate["prepared_frame"].dropna(subset=["model_series"]).copy()
     if prepared.empty:
         return pd.DataFrame(columns=["ds", "y", "forecast"]), [], pd.DataFrame()
@@ -309,7 +335,7 @@ def forecast_neural_mlp_candidate(
     }
     if "precision" in mlp_config:
         model_kwargs["precision"] = mlp_config["precision"]
-    neural_model = NeuralForecastMLP(**model_kwargs)
+    neural_model = MLP(**model_kwargs)
     engine = NeuralForecast(models=[neural_model], freq=str(candidate["frequency"]))
     print(
         f"[MLP] Fitting/cross-validating {candidate['candidate_label']} "
@@ -399,81 +425,37 @@ def build_neural_mlp_test_forecast(
         raise TypeError("Prepared windows must store target dates in a pandas Series.")
     target_date_set = set(pd.to_datetime(target_dates).to_list())
 
+    columns = ["issued_at", "ds", "y", "forecast"]
+    if cross_validation.empty:
+        return pd.DataFrame(columns=columns)
     if "cutoff" not in cross_validation.columns:
-        selected = cross_validation[cross_validation["ds"].isin(target_date_set)].sort_values("ds").copy()
-        return build_neural_mlp_forecast_from_final_rows(selected, model_alias, candidate, output_scale=output_scale)
+        raise ValueError("Neural forecast rows must include their issue time (cutoff).")
 
-    forecast_path = cross_validation.copy()
-    forecast_path["ds"] = pd.to_datetime(forecast_path["ds"])
-    forecast_path["cutoff"] = pd.to_datetime(forecast_path["cutoff"])
-    horizon_offset = pd.to_timedelta(str(candidate["frequency"])) * int(candidate["horizon_steps"])
-    forecast_path["horizon_offset"] = forecast_path["ds"] - forecast_path["cutoff"]
-    selected = forecast_path[
-        (forecast_path["horizon_offset"] == horizon_offset)
-        & forecast_path["ds"].isin(target_date_set)
-    ].sort_values(["cutoff", "ds"])
-    if selected.empty:
-        return pd.DataFrame(columns=["ds", "y", "forecast"])
-    if int(candidate["horizon_steps"]) == 1:
-        return build_neural_mlp_forecast_from_final_rows(selected, model_alias, candidate, output_scale=output_scale)
-
+    paths = cross_validation.assign(
+        ds=pd.to_datetime(cross_validation["ds"]),
+        cutoff=pd.to_datetime(cross_validation["cutoff"]),
+    )
+    step = pd.to_timedelta(str(candidate["frequency"]))
+    horizon_steps = int(candidate["horizon_steps"])
+    indexed_observations = index_forecast_observations(candidate)
+    _, observed = indexed_observations
     records = []
-    path_by_cutoff: dict[pd.Timestamp, pd.DataFrame] = {
-        pd.Timestamp(cutoff): group.sort_values("ds")
-        for cutoff, group in forecast_path.groupby("cutoff", sort=False)
-    }
-    for row in selected.itertuples(index=False):
-        cutoff = pd.Timestamp(getattr(row, "cutoff"))
-        target_date = pd.Timestamp(getattr(row, "ds"))
-        cutoff_path = path_by_cutoff.get(cutoff)
-        if cutoff_path is None:
+    for cutoff, path in paths.groupby("cutoff", sort=True):
+        target = cutoff + step * horizon_steps
+        if target not in target_date_set or cutoff not in observed:
             continue
-        path_rows = cutoff_path[(cutoff_path["ds"] > cutoff) & (cutoff_path["ds"] <= target_date)]
-        if len(path_rows) < int(candidate["horizon_steps"]):
+        if int(candidate["difference_order"]) == 2 and cutoff - step not in observed:
             continue
-        forecast_value, actual_value = reconstruct_neuralforecast_path(
-            path_rows[model_alias].reset_index(drop=True),
-            cutoff,
-            target_date,
-            candidate,
-            output_scale=output_scale,
+        horizon = pd.date_range(cutoff + step, periods=horizon_steps, freq=step)
+        path = path.loc[path["ds"].gt(cutoff) & path["ds"].le(target)].sort_values("ds")
+        if not pd.DatetimeIndex(path["ds"]).equals(horizon):
+            continue
+        predicted, actual = reconstruct_neuralforecast_path(
+            path[model_alias], cutoff, target, candidate, output_scale,
+            indexed_observations=indexed_observations,
         )
-        records.append({"ds": target_date, "y": actual_value, "forecast": forecast_value})
-
-    return pd.DataFrame(records, columns=["ds", "y", "forecast"])
-
-def build_neural_mlp_forecast_from_final_rows(
-    selected: pd.DataFrame,
-    model_alias: str,
-    candidate: dict[str, Any],
-    output_scale: str = "original",
-) -> pd.DataFrame:
-    if selected.empty:
-        return pd.DataFrame(columns=["ds", "y", "forecast"])
-    prepared_frame = cast(pd.DataFrame, candidate["prepared_frame"])
-    split_windows = build_inverse_windows_for_dates(prepared_frame, selected["ds"])
-    forecast = reconstruct_prepared_predictions(
-        selected[model_alias].reset_index(drop=True),
-        split_windows,
-        cast(dict[str, Any], candidate["scaler_row"]),
-        int(candidate["difference_order"]),
-        output_scale=output_scale,
-    )
-    target_dates = split_windows["target_dates"]
-    actual_values = actual_values_for_output_scale(
-        split_windows,
-        cast(dict[str, Any], candidate["scaler_row"]),
-        output_scale,
-    )
-    if not isinstance(target_dates, pd.Series) or not isinstance(actual_values, pd.Series):
-        raise TypeError("Prepared windows must store target dates and actual values in pandas Series objects.")
-    return pd.DataFrame(
-        {
-            "ds": selected["ds"].reset_index(drop=True),
-            "y": actual_values.reset_index(drop=True),
-            "forecast": forecast.reset_index(drop=True),
-        }
-    )
+        records.append({"issued_at": cutoff, "ds": target, "y": actual, "forecast": predicted})
+    return pd.DataFrame(records, columns=columns)
 
 def select_hidden_units(lookback_steps: int, mlp_config: dict[str, Any]) -> int:
     strategy = str(mlp_config.get("hidden_units_strategy", "match_lookback"))
@@ -484,4 +466,3 @@ def select_hidden_units(lookback_steps: int, mlp_config: dict[str, Any]) -> int:
 def select_hidden_layer_sizes(lookback_steps: int, mlp_config: dict[str, Any]) -> tuple[int, ...]:
     first_hidden_units = select_hidden_units(lookback_steps, mlp_config)
     return tuple(first_hidden_units for _ in range(max(1, int(mlp_config.get("num_layers", 1)))))
-

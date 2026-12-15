@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from .helpers import *  # noqa: F403
+from .helpers import dataframe_to_markdown, flatten_config_to_markdown_table
+
+if TYPE_CHECKING:
+    if __package__ == "reports":
+        from preprocessing import FeatureSelection
+    else:
+        from ..preprocessing import FeatureSelection
 
 # Stage 0 preprocessing and combined dataset/target overview reports.
 

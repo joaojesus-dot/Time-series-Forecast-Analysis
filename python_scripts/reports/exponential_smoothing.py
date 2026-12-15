@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from .helpers import *  # noqa: F403
+from .helpers import best_metric_rows, dataframe_to_markdown, format_grid_review_markdown_table
 
 # Exponential-smoothing model report sections.
 
@@ -165,3 +164,107 @@ def build_exponential_smoothing_report_sections(
         )
     sections.append({"title": "Run Findings", "body": "\n".join(finding_lines)})
     return sections
+
+
+def write_exponential_smoothing_review_report(
+    metrics: pd.DataFrame,
+    parameters: pd.DataFrame,
+    planning: pd.DataFrame,
+    forecasts: pd.DataFrame,
+    output_path: Path,
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy() if not metrics.empty else pd.DataFrame()
+    lines = [
+        "# Stage 3 Exponential Smoothing Grid Search Review",
+        "",
+        "## Scope",
+        "This report is generated from saved Stage 3 exponential-smoothing artifacts. It does not rerun models.",
+        "",
+        "## Evaluation Concepts",
+        "- `rolling_horizon` repeatedly fits the smoothing model using only observations available before each forecast origin, then predicts the configured 3-minute target.",
+        "- `alpha` controls how strongly the model updates the current level from the newest observation.",
+        "- `beta` controls how strongly Holt's method updates the trend. The manual Holt grid keeps `beta <= alpha` to avoid unstable combinations.",
+        "- Manual SES and Holt grids are the primary evidence for parameter choice; optimized StatsForecast models are included as reference checks.",
+        "- `Persistence_rolling_horizon` predicts that the future target equals the last available target value and is the minimum baseline.",
+        "",
+    ]
+    if not planning.empty:
+        lines.extend(["## Grid Planning", "", "| Candidate | Rolling Windows | Models |", "|---|---:|---:|"])
+        for row in planning.to_dict("records"):
+            lines.append(
+                f"| {row.get('candidate_label')} | {row.get('rolling_max_windows', '')} | {row.get('total_models', '')} |"
+            )
+        lines.append("")
+    if scored.empty:
+        lines.extend(["## Run Findings", "No scored exponential-smoothing fits are available yet."])
+    else:
+        model_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
+        best = best_metric_rows(model_scored, ["candidate_label"], "r2")
+        top3 = (
+            model_scored.sort_values(["candidate_label", "smoothing_model_family", "r2", "rmse", "mae"], ascending=[True, True, False, True, True])
+            .groupby(["candidate_label", "smoothing_model_family"], as_index=False)
+            .head(3)
+        )
+        lines.extend(
+            [
+                "## Best Model Per Candidate",
+                "",
+                "| Candidate | Family | Model | Alpha | Beta | R2 | MAE | RMSE |",
+                "|---|---|---|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for row in best.to_dict("records"):
+            lines.append(
+                f"| {row.get('candidate_label')} | {row.get('smoothing_model_family')} | {row.get('model')} | "
+                f"{float(row.get('alpha', float('nan'))):.4f} | {float(row.get('beta', float('nan'))):.4f} | "
+                f"{float(row.get('r2', float('nan'))):.4f} | {float(row.get('mae', float('nan'))):.4f} | "
+                f"{float(row.get('rmse', float('nan'))):.4f} |"
+            )
+        lines.extend(
+            [
+                "",
+                "## Top 3 Parameter Combinations By Candidate And Family",
+                "",
+                format_grid_review_markdown_table(top3, ["candidate_label", "smoothing_model_family", "model", "alpha", "beta", "mae", "rmse", "r2"]),
+            ]
+        )
+        persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
+        if not persistence.empty:
+            compare = pd.concat(
+                [
+                    best.assign(comparison_model="Best exponential smoothing"),
+                    persistence.assign(comparison_model="Persistence"),
+                ],
+                ignore_index=True,
+            ).sort_values(["candidate_label", "comparison_model"])
+            lines.extend(
+                [
+                    "",
+                    "## Exponential Smoothing Versus Persistence",
+                    "",
+                    format_grid_review_markdown_table(compare, ["candidate_label", "comparison_model", "model", "mae", "rmse", "r2"]),
+                ]
+            )
+    if not parameters.empty:
+        lines.extend(
+            [
+                "",
+                "## Parameter Extraction",
+                "Optimized reference rows summarize alpha/beta/gamma/phi across rolling refits. Manual-grid rows use the configured fixed values.",
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "## Supporting Artifacts",
+            "- `grid_search/*_ses_*_by_alpha.png`",
+            "- `grid_search/*_holt_*_alpha_beta_heatmap.png`",
+            "- `metrics/best_exponential_smoothing_by_candidate.csv`",
+            "- `forecast_windows/*_best_exponential_smoothing_forecast.png`",
+            "",
+        ]
+    )
+    if forecasts.empty:
+        lines.append("No `exponential_smoothing_forecasts.csv` file was available when this report was generated.")
+    output_path.write_text("\n".join(lines), encoding="utf-8")
