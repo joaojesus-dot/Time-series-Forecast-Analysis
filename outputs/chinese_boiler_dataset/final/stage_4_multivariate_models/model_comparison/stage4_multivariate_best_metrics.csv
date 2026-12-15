@@ -1,0 +1,5 @@
+model_family,feature_set,model,configuration,hist_exog_count,mae,rmse,bias,r2,runtime_seconds
+ARIMAX,subset_B,ARIMAX_p2_d0_q1,"ARIMAX(2,0,1)",13,0.2363971545713368,0.2953489801897543,0.0827859250496102,0.8576944493147763,40.53665500000352
+Multivariate LSTM,subset_B,NeuralForecast_LSTM_neuralforecast_multivariate_lstm_1_layer_dropout_0p0,neuralforecast_multivariate_lstm_1_layer_dropout_0p0,13,0.294787457261647,0.3710455519879121,-0.1244352595926966,0.8225265420139338,98.67208930000196
+ARIMAX,subset_C,ARIMAX_p3_d0_q0,"ARIMAX(3,0,0)",15,0.22901717624076,0.2845727850075135,0.0619804543940138,0.8678894144885898,47.70241650000389
+Multivariate LSTM,subset_C,NeuralForecast_LSTM_neuralforecast_multivariate_lstm_1_layer_dropout_0p0,neuralforecast_multivariate_lstm_1_layer_dropout_0p0,15,0.2806096333434291,0.3548900620078625,-0.0791210861382597,0.8376446411680465,103.74614670001029

@@ -1,0 +1,22 @@
+{
+  "stage": "stage_5_replay",
+  "model": "persistence",
+  "dataset": "chinese_boiler_dataset",
+  "input": "derived/subset_B_1min.csv",
+  "input_sha256": "616b7ead7127cb58f6690bd9e73ebd563a582fcc2bb2b79e9e1a5949f899d097",
+  "target_column": "TE_8313B.AV_0#",
+  "timestamp_column": "date",
+  "timestamp_basis": "source wall time (timezone unspecified)",
+  "sampling_interval_seconds": 60,
+  "forecast_horizon_seconds": 180,
+  "value_unit": "degC",
+  "scored_pairs": 7197,
+  "possible_pairs": 7197,
+  "coverage": 1.0,
+  "mae_c": 3.2785132694178136,
+  "artifacts_sha256": {
+    "forecasts.csv": "fc078efaf5c3be527ff309b6fd912868f8e1a1a2a07984ab692039012ad65b8b",
+    "replay.csv": "74394f2722f846877b13b67e9a13984f2dd9de8a8179910d2bb58927d5bb3731",
+    "report.md": "3adeb5758eb0ca136d59b20bef72f03db4c80822213ac817526dda5dcbcb2510"
+  }
+}

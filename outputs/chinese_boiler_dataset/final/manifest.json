@@ -1,0 +1,123 @@
+{
+  "status": "completed",
+  "packaged_at_utc": "2026-12-12T21:55:29.447709+00:00",
+  "code_commit": "8be065bb46cf19e341fd7e44a06bbad98668336d",
+  "initial_code_commit": "7155e52",
+  "forecasting_accelerator": "cpu",
+  "evaluation": "historical exploratory evaluation",
+  "data_source": "data/chinese_boiler_dataset/PROVENANCE.json",
+  "input_sha256": {
+    "data.csv": "ed2d410f158e5381a92ba3fb8fe6f0c6085a61af8b69582b4213d48641aa312f",
+    "data_AutoReg.csv": "a6df6d272ed2e272caef89d9bedb33951f7c7ad7c3277951e6d0b6766dea8328"
+  },
+  "versions": {
+    "pandas": "2.3.3",
+    "numpy": "2.4.4",
+    "statsforecast": "2.0.3",
+    "neuralforecast": "3.1.7",
+    "scikit-learn": "1.8.0",
+    "torch": "2.11.0+cpu",
+    "matplotlib": "3.10.8"
+  },
+  "forecasting_runs": {
+    "stage_1_mlp_screening_1step": {
+      "status": "completed",
+      "started_at": "2026-12-11T22:04:48.235717+00:00",
+      "duration_seconds": 6854.06
+    },
+    "stage_2_baseline_1step_top3": {
+      "status": "completed",
+      "started_at": "2026-12-11T23:59:02.419748+00:00",
+      "duration_seconds": 413.86
+    },
+    "stage_2_baseline_3min_top3": {
+      "status": "completed",
+      "started_at": "2026-12-12T00:05:56.295060+00:00",
+      "duration_seconds": 458.09
+    },
+    "stage_2_horizon_comparison": {
+      "status": "completed",
+      "started_at": "2026-12-12T00:13:34.386616+00:00",
+      "duration_seconds": 14.25
+    },
+    "stage_3_univariate_mlp_3min": {
+      "status": "completed",
+      "started_at": "2026-12-12T00:13:48.640313+00:00",
+      "duration_seconds": 994.64
+    },
+    "stage_3_univariate_arima_3min": {
+      "status": "completed",
+      "started_at": "2026-12-12T15:15:04.535906+00:00",
+      "duration_seconds": 13206.75
+    },
+    "stage_3_univariate_exponential_smoothing_3min": {
+      "status": "completed",
+      "started_at": "2026-12-12T18:55:11.298779+00:00",
+      "duration_seconds": 1910.61
+    },
+    "stage_3_univariate_lstm_3min": {
+      "status": "completed",
+      "started_at": "2026-12-12T19:27:01.911469+00:00",
+      "duration_seconds": 4989.19
+    },
+    "stage_3_model_comparison": {
+      "status": "completed",
+      "started_at": "2026-12-12T20:50:11.104419+00:00",
+      "duration_seconds": 14.2
+    },
+    "stage_4_multivariate_lstm_3min": {
+      "status": "completed",
+      "started_at": "2026-12-12T20:50:25.305846+00:00",
+      "duration_seconds": 1295.47
+    },
+    "stage_4_arimax_3min": {
+      "status": "completed",
+      "started_at": "2026-12-12T21:12:00.775481+00:00",
+      "duration_seconds": 2588.31
+    },
+    "stage_4_model_comparison": {
+      "status": "completed",
+      "started_at": "2026-12-12T21:55:09.091538+00:00",
+      "duration_seconds": 10.52
+    }
+  },
+  "replay": {
+    "model": "persistence",
+    "scored_pairs": 7197,
+    "coverage": 1.0,
+    "mae_c": 3.2785132694178136
+  },
+  "artifact_sha256": {
+    "stage_0_preprocessing/plots/pre_forecasting/data_trust_and_aggregation/aggregation_overlay_raw_30s_1min.png": "bd84236e5e70fd3259d2bb156abf27e32898ab9e4b563385a09d270cfb4f3a0b",
+    "stage_0_preprocessing/plots/pre_forecasting/data_trust_and_aggregation/missing_value_repair_map.png": "b215129423babeb594269b58a7c770d41fc38cab08459d183402a2f15193d220",
+    "stage_0_preprocessing/reports/data_preparation_report.md": "3d3c6c149a37a4299f4304e02aecfb894c718e972f82a11c506fcd96650b108c",
+    "stage_1_screening/reports/forecasting/candidate_selection_report.md": "21189781e6d17ffd8e57271a514219c4ea379f2bbd273cfaf08f1ca3c47e85db",
+    "stage_1_screening/tables/forecasting_summary/univariate_mlp_test_comparison.csv": "15b1a9cda0b5165b650fbbfa691e203247c9a4b45cc3b7bf37517c26d4dfdebb",
+    "stage_2_horizon_impact/comparison/forecast_windows/defense_1min_1min_d1_smooth_none_forecast_window.png": "82dfa05be7b39f774e30e457209e3a7ca062d83793912e8c7deeaa14706416ab",
+    "stage_2_horizon_impact/comparison/metrics/defense_r2_by_horizon.png": "a152d564bef50b19b7aedfa19cbdff6bcfc0a0b466648aeeb0e3990c10e3fe7a",
+    "stage_2_horizon_impact/comparison/metrics/horizon_impact_summary.csv": "83c510fb4f7a97f8b03ab9db05b4f90c3550a55aefbce6b4f65656ab6bbaac16",
+    "stage_3_advanced_models/model_comparison/stage3_univariate_best_metrics_by_family.csv": "6537be7d4f559a2fcd4fcec9cbbb0fb6dc985060bbd618c8beb5ce647e2967e5",
+    "stage_3_advanced_models/model_comparison/stage3_univariate_model_comparison.md": "2821ae00064bdb2892f993f99e34b97460496dafc72dbaf9b8d08d457abfde10",
+    "stage_3_advanced_models/model_comparison/stage3_univariate_r2_by_model_family.png": "fca5fc187c151713ae3a38dc2b5c82bc87e5be3d4ca41df87c9fa3fa06357fc1",
+    "stage_3_advanced_models/univariate_arima/forecasting/arima_metrics.csv": "67d6ee21f2dd609af8abac4724b2e95abb0419e632725450e8568efa0824e0e6",
+    "stage_4_multivariate_models/model_comparison/stage4_multivariate_best_metrics.csv": "79e6e912f3a4b517f5bed76d0fdd860fec51f92f2ebe767998432f810f280e7f",
+    "stage_4_multivariate_models/model_comparison/stage4_subset_comparison.csv": "437dc2fe9b1680ab8d3f02dbbb590e8eecee3b858755b1ec245a34fb416b2c84",
+    "stage_4_multivariate_models/model_comparison/subset_c_arimax_vs_persistence.csv": "87e3c649ee13a0a1d55bbcc1b520d384e97f75ba7ec2009d5cacaa0b2360aec6",
+    "stage_4_multivariate_models/model_comparison/subset_c_arimax_vs_persistence.png": "2f3cc74e40381aee1d7ccbc85a773a88ef16e8966ef87d1ff1930cadc7ccf548",
+    "stage_4_multivariate_models/model_comparison/subset_c_arimax_vs_persistence_metrics.csv": "19eb3e9ab318ad70b64244ab4ecd87bb0319bb725efaeb97816341aca13c5f8e",
+    "stage_5_replay/boiler_replay.png": "3d4c753c21d931967b0c5631c9bc24640d1da624e8fe93ee5948b54eb6e30665",
+    "stage_5_replay/forecasts.csv": "fc078efaf5c3be527ff309b6fd912868f8e1a1a2a07984ab692039012ad65b8b",
+    "stage_5_replay/manifest.json": "60cb4393b95be8d87650ad261a63db5fc80215135417f8a285cefac6812e3c3b",
+    "stage_5_replay/replay.csv": "74394f2722f846877b13b67e9a13984f2dd9de8a8179910d2bb58927d5bb3731",
+    "stage_5_replay/report.md": "3adeb5758eb0ca136d59b20bef72f03db4c80822213ac817526dda5dcbcb2510",
+    "stage_1_screening/plots/smoothing_and_one_step_mae.png": "d136473329097bb0905ec2dcaac11e70ececf06d7ab50a2feeb80ceb399366f6",
+    "stage_1_screening/tables/smoothing_and_one_step_mae.csv": "7834cdf7ae3f5c0c629d91e103832847743a21defe830e81eb58dc144256a27a"
+  },
+  "archive_scope": "curated portfolio evidence",
+  "full_run_manifest_sha256": "c7f9ad0aee76195cf9e39e20b96bbeec3613925095100737ddc47157ecdee673",
+  "full_run_artifact_count": 456,
+  "derived_evidence": {
+    "stage_4_paired_arimax_forecasts_source_sha256": "ecd0a1cdf769f58c94ae74e566061962d617b805bc084d02552631512e3a24aa",
+    "stage_1_smoothing_source_sha256": "15b1a9cda0b5165b650fbbfa691e203247c9a4b45cc3b7bf37517c26d4dfdebb"
+  }
+}
