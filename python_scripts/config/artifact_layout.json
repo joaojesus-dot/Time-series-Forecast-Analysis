@@ -1,0 +1,13 @@
+{
+  "stage_1_mlp_screening_1step": "stage_1_screening",
+  "stage_2_baseline_1step_top3": "stage_2_horizon_impact/stage_2_baseline_1step_top3",
+  "stage_2_baseline_3min_top3": "stage_2_horizon_impact/stage_2_baseline_3min_top3",
+  "stage_3_univariate_mlp_3min": "stage_3_advanced_models/univariate_mlp",
+  "stage_3_univariate_arima_3min": "stage_3_advanced_models/univariate_arima",
+  "stage_3_univariate_exponential_smoothing_3min": "stage_3_advanced_models/univariate_exponential_smoothing",
+  "stage_3_univariate_lstm_3min": "stage_3_advanced_models/univariate_lstm",
+  "stage_4_multivariate_lstm_3min": "stage_4_multivariate_models/multivariate_lstm",
+  "stage_4_arimax_3min": "stage_4_multivariate_models/arimax",
+  "stage_4_multivariate_model_comparison": "stage_4_multivariate_models/model_comparison",
+  "stage_5_replay": "stage_5_replay"
+}

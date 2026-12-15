@@ -8,21 +8,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import pandas as pd
-
-try:
-    from models.lstm import write_multivariate_lstm_plots
-except ImportError:  # pragma: no cover - package import path
-    from ..models.lstm import write_multivariate_lstm_plots
-
-
-def read_optional_csv(path: Path) -> pd.DataFrame:
-    if not path.exists():
-        return pd.DataFrame()
-    frame = pd.read_csv(path)
-    if "ds" in frame.columns:
-        frame["ds"] = pd.to_datetime(frame["ds"], errors="coerce")
-    return frame
+from .helpers import read_optional_csv
+from .stage_4_lstm import write_multivariate_lstm_plots
 
 
 def main() -> int:

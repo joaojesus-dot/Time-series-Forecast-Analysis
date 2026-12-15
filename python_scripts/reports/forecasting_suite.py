@@ -1,78 +1,24 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from .helpers import *  # noqa: F403
+from .helpers import (
+    dataframe_to_markdown,
+    flatten_config_to_markdown_table,
+    forecast_horizon_step_summary,
+    forecasting_horizon_notes,
+    summarize_metric_group,
+)
 
 from .arimax import build_arimax_report_sections, build_arima_report_sections
 from .exponential_smoothing import build_exponential_smoothing_report_sections
 from .lstm import build_lstm_report_sections, build_multivariate_lstm_report_sections
 from .stage_3_model_comparison import build_best_univariate_r2_comparison
 
-# Forecasting report suite and cross-model tables.
-
-def write_experiment_plan(
-    output_path: Path,
-    target_column: str,
-    forecasting_policy: dict[str, Any],
-    resampling_policy: dict[str, Any],
-) -> None:
-    """Write the active forecasting protocol in assignment language."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    protocol = forecasting_policy["experimental_protocol"]
-    splits = protocol["splits"]
-    target_granularities = ", ".join(f"`{value}`" for value in protocol["target_granularities"])
-    difference_orders = ", ".join(str(value) for value in protocol.get("differentiation_orders", []))
-    smoothing_windows = ", ".join(f"`{value}`" for value in protocol.get("train_only_smoothing_windows", []))
-    smoothing_by_granularity = protocol.get("train_only_smoothing_windows_by_granularity", {})
-    mlp_config = forecasting_policy.get("univariate", {}).get("mlp", {})
-    horizon_notes = forecasting_horizon_notes(str(protocol["forecast_horizon"]))
-    lines = [
-        "# Experiment Plan",
-        "",
-        "## Scope",
-        f"- Target variable: `{target_column}`.",
-        f"- Raw input cadence: `{resampling_policy.get('input_frequency', 'unknown')}`.",
-        f"- Modeled aggregation levels: {target_granularities}.",
-        "",
-        "## Chronological Splits",
-        f"- Train: `{float(splits['train']):.0%}` of rows.",
-        f"- Test: `{float(splits['test']):.0%}` of rows.",
-        "- Test remains strictly after train in time order.",
-        "",
-        "## Preparation Candidates",
-        f"- Scaling method: `{protocol['scaling']['method']}` fitted on train only.",
-        f"- Differentiation orders tested: `{difference_orders}`.",
-        f"- Default train-only smoothing windows tested: {smoothing_windows}.",
-        f"- Per-granularity smoothing windows: `{json.dumps(smoothing_by_granularity)}`.",
-        "- Preprocessing candidate count: `18` before MLP learning-rate expansion.",
-        "- MLP training run count: `72` because each preprocessing candidate is tested with four learning rates.",
-        "- Learning rate is a model hyperparameter, not part of the preprocessing candidate identity.",
-        "- Test forecasts are written for every run so reports can be rebuilt without retraining.",
-        "",
-        "## MLP Rules",
-        f"- Lookback window: `{protocol['lookback_window']}`.",
-        f"- Forecast horizon: `{protocol['forecast_horizon']}`.",
-        *horizon_notes,
-        "- Input features: target lags only.",
-        "- Hidden architecture: single hidden layer.",
-        f"- Engine: `{mlp_config.get('engine', 'neuralforecast')}`.",
-        f"- Activation: `{mlp_config.get('activation', 'relu')}`.",
-        f"- Optimizer: `{mlp_config.get('optimizer', 'adam')}`.",
-        f"- Learning-rate grid: `{json.dumps(mlp_config.get('learning_rate_grid', []))}`.",
-        f"- Minimum training steps: `{mlp_config.get('min_steps', 5000)}`.",
-        f"- Maximum training steps: `{mlp_config.get('max_steps', 7500)}`.",
-        f"- Accelerator: `{mlp_config.get('accelerator', 'auto')}`.",
-        f"- Windows batch size: `{mlp_config.get('windows_batch_size', 1024)}`.",
-        f"- DataLoader workers: `{mlp_config.get('dataloader_num_workers', 0)}`.",
-        f"- DataLoader pin memory: `{mlp_config.get('dataloader_pin_memory', False)}`.",
-        f"- Comparison mode: `{mlp_config.get('selection_mode', 'test_comparison')}`.",
-    ]
-    output_path.write_text("\n".join(lines), encoding="utf-8")
+from .forecasting_tables import build_forecasting_comparison_frame, build_forecasting_model_catalog
 
 def write_forecasting_report_suite(
     reports_dir: Path,
@@ -86,8 +32,14 @@ def write_forecasting_report_suite(
     models_dir.mkdir(parents=True, exist_ok=True)
     prune_stale_forecasting_reports(reports_dir, models_dir)
 
-    comparison_frame = build_forecasting_comparison_frame(forecasting_results)
-    catalog_frame = build_forecasting_model_catalog(forecasting_results)
+    # Use the same comparison and catalog as the CSV exports when the run has already built them.
+    comparison = forecasting_results.get("comparison", {})
+    comparison_frame = comparison.get("model_comparison")
+    if comparison_frame is None:
+        comparison_frame = build_forecasting_comparison_frame(forecasting_results)
+    catalog_frame = comparison.get("model_catalog")
+    if catalog_frame is None:
+        catalog_frame = build_forecasting_model_catalog(forecasting_results)
     model_specs = collect_forecasting_model_specs(target_column, forecasting_policy, forecasting_results)
 
     for spec in model_specs:
@@ -147,207 +99,6 @@ def prune_stale_forecasting_reports(reports_dir: Path, models_dir: Path) -> None
             path.unlink()
     for path in models_dir.glob("*.md"):
         path.unlink()
-
-def build_forecasting_model_catalog(forecasting_results: dict[str, dict[str, pd.DataFrame]]) -> pd.DataFrame:
-    rows = []
-    univariate_results = forecasting_results.get("univariate", {})
-    if not univariate_results.get("arima_metrics", pd.DataFrame()).empty:
-        rows.append(
-            {
-                "model_key": "univariate_arima",
-                "model_label": "Univariate ARIMA",
-                "status": "evaluated",
-                "granularity_count": int(univariate_results["arima_metrics"]["granularity"].nunique()),
-                "report_path": "models/univariate_arima.md",
-            }
-        )
-    if not univariate_results.get("exponential_smoothing_metrics", pd.DataFrame()).empty:
-        rows.append(
-            {
-                "model_key": "univariate_exponential_smoothing",
-                "model_label": "Univariate Exponential Smoothing",
-                "status": "evaluated",
-                "granularity_count": int(univariate_results["exponential_smoothing_metrics"]["granularity"].nunique()),
-                "report_path": "models/univariate_exponential_smoothing.md",
-            }
-        )
-    if not univariate_results.get("mlp_test_comparison", pd.DataFrame()).empty:
-        rows.append(
-            {
-                "model_key": "univariate_mlp_target_lags",
-                "model_label": "Univariate MLP Target Lags",
-                "status": "evaluated",
-                "granularity_count": int(univariate_results["mlp_test_comparison"]["granularity"].nunique()),
-                "report_path": "models/univariate_mlp_target_lags.md",
-            }
-        )
-    if not univariate_results.get("lstm_test_comparison", pd.DataFrame()).empty:
-        rows.append(
-            {
-                "model_key": "univariate_lstm",
-                "model_label": "Univariate LSTM",
-                "status": "evaluated",
-                "granularity_count": int(univariate_results["lstm_test_comparison"]["granularity"].nunique()),
-                "report_path": "models/univariate_lstm.md",
-            }
-        )
-    multivariate_results = forecasting_results.get("multivariate", {})
-    if not multivariate_results.get("multivariate_lstm_metrics", pd.DataFrame()).empty:
-        rows.append(
-            {
-                "model_key": "multivariate_lstm",
-                "model_label": "Multivariate LSTM",
-                "status": "evaluated",
-                "granularity_count": int(multivariate_results["multivariate_lstm_metrics"]["granularity"].nunique()),
-                "report_path": "models/multivariate_lstm.md",
-            }
-        )
-    if not multivariate_results.get("arimax_metrics", pd.DataFrame()).empty:
-        rows.append(
-            {
-                "model_key": "arimax",
-                "model_label": "ARIMAX",
-                "status": "evaluated",
-                "granularity_count": int(multivariate_results["arimax_metrics"]["granularity"].nunique()),
-                "report_path": "models/arimax.md",
-            }
-        )
-    return pd.DataFrame(rows)
-
-def build_forecasting_comparison_frame(
-    forecasting_results: dict[str, dict[str, pd.DataFrame]],
-) -> pd.DataFrame:
-    rows = []
-    univariate_results = forecasting_results.get("univariate", {})
-    for row in univariate_results.get("arima_metrics", pd.DataFrame()).to_dict("records"):
-        rows.append(
-            {
-                "model_key": "univariate_arima",
-                "model_label": "Univariate ARIMA",
-                "split": "test",
-                "granularity": row["granularity"],
-                "mae": row["mae"],
-                "rmse": row["rmse"],
-                "mape": row["mape"],
-                "smape": row["smape"],
-                "bias": row["bias"],
-                "r2": row.get("r2"),
-                "runtime_seconds": row.get("fit_seconds"),
-                "configuration": (
-                    f"{row.get('evaluation_mode', 'direct_test_path')} | "
-                    f"ARIMA({row['p']},{row['d']},{row['q']})"
-                ),
-            }
-        )
-    for row in univariate_results.get("exponential_smoothing_metrics", pd.DataFrame()).to_dict("records"):
-        rows.append(
-            {
-                "model_key": "univariate_exponential_smoothing",
-                "model_label": "Univariate Exponential Smoothing",
-                "split": "test",
-                "granularity": row["granularity"],
-                "mae": row["mae"],
-                "rmse": row["rmse"],
-                "mape": row["mape"],
-                "smape": row["smape"],
-                "bias": row["bias"],
-                "r2": row.get("r2"),
-                "runtime_seconds": row.get("fit_seconds"),
-                "configuration": (
-                    f"{row.get('evaluation_mode', 'rolling_horizon')} | {row.get('smoothing_model_family', '')} | "
-                    f"alpha={row.get('alpha', '')} beta={row.get('beta', '')}"
-                ),
-            }
-        )
-    for row in univariate_results.get("mlp_test_comparison", pd.DataFrame()).to_dict("records"):
-        rows.append(
-            {
-                "model_key": "univariate_mlp_target_lags",
-                "model_label": "Univariate MLP Target Lags",
-                "split": row["split"],
-                "granularity": row["granularity"],
-                "mae": row["mae"],
-                "rmse": row["rmse"],
-                "mape": row["mape"],
-                "smape": row["smape"],
-                "bias": row["bias"],
-                "r2": row.get("r2"),
-                "runtime_seconds": row.get("training_seconds"),
-                "configuration": (
-                    f"{row['transform_name']} | smooth={row['training_smoothing_window']} | "
-                    f"lr={row['learning_rate_init']}"
-                ),
-            }
-        )
-    for row in univariate_results.get("lstm_test_comparison", pd.DataFrame()).to_dict("records"):
-        rows.append(
-            {
-                "model_key": "univariate_lstm",
-                "model_label": "Univariate LSTM",
-                "split": row["split"],
-                "granularity": row["granularity"],
-                "mae": row["mae"],
-                "rmse": row["rmse"],
-                "mape": row["mape"],
-                "smape": row["smape"],
-                "bias": row["bias"],
-                "r2": row.get("r2"),
-                "runtime_seconds": row.get("training_seconds"),
-                "configuration": (
-                    f"{row['model_variant']} | "
-                    f"encoder_layers={row['encoder_n_layers']} | "
-                    f"hidden={row['encoder_hidden_size']} | lr={row['learning_rate_init']}"
-                ),
-            }
-        )
-    multivariate_results = forecasting_results.get("multivariate", {})
-    for row in multivariate_results.get("multivariate_lstm_metrics", pd.DataFrame()).to_dict("records"):
-        rows.append(
-            {
-                "model_key": "multivariate_lstm",
-                "model_label": "Multivariate LSTM",
-                "split": row["split"],
-                "granularity": row["granularity"],
-                "mae": row["mae"],
-                "rmse": row["rmse"],
-                "mape": row["mape"],
-                "smape": row["smape"],
-                "bias": row["bias"],
-                "r2": row.get("r2"),
-                "runtime_seconds": row.get("training_seconds"),
-                "configuration": (
-                    f"{row['feature_set']} | hist_exog={row.get('hist_exog_count', '')} | "
-                    f"encoder_layers={row.get('encoder_n_layers', '')} | "
-                    f"dropout={row.get('encoder_dropout', '')} | lr={row.get('learning_rate_init', '')}"
-                ),
-            }
-        )
-    for row in multivariate_results.get("arimax_metrics", pd.DataFrame()).to_dict("records"):
-        rows.append(
-            {
-                "model_key": "arimax",
-                "model_label": "ARIMAX",
-                "split": row.get("split", "test"),
-                "granularity": row["granularity"],
-                "mae": row["mae"],
-                "rmse": row["rmse"],
-                "mape": row["mape"],
-                "smape": row["smape"],
-                "bias": row["bias"],
-                "r2": row.get("r2"),
-                "runtime_seconds": row.get("fit_seconds"),
-                "configuration": (
-                    f"{row.get('feature_set', '')} | {row.get('evaluation_mode', 'rolling_horizon')} | "
-                    f"ARIMAX({row.get('p', '')},{row.get('d', '')},{row.get('q', '')})"
-                ),
-            }
-        )
-    frame = pd.DataFrame(rows)
-    if frame.empty:
-        return frame
-    frame["mae_rank"] = frame.groupby(["split", "granularity"])["mae"].rank(method="dense")
-    frame["r2_rank"] = frame.groupby(["split", "granularity"])["r2"].rank(method="dense", ascending=False)
-    return frame.sort_values(["split", "granularity", "r2_rank", "rmse", "mae"]).reset_index(drop=True)
 
 def collect_forecasting_model_specs(
     target_column: str,
@@ -814,34 +565,6 @@ def top_n_by_group(frame: pd.DataFrame, group_columns: list[str], n_rows: int) -
         .head(n_rows)
         .reset_index(drop=True)
     )
-
-def forecast_horizon_step_summary(horizon: str) -> str:
-    if horizon == "1step":
-        return "It is one row ahead at each granularity."
-    try:
-        horizon_seconds = pd.Timedelta(horizon).total_seconds()
-    except ValueError:
-        return "Forecast steps depend on each granularity's sampling cadence."
-    cadence_seconds = {"raw": 5.0, "30s": 30.0, "1min": 60.0}
-    step_parts = [
-        f"{granularity}={int(horizon_seconds / cadence)}"
-        for granularity, cadence in cadence_seconds.items()
-        if horizon_seconds >= cadence and horizon_seconds % cadence == 0
-    ]
-    if not step_parts:
-        return "Forecast steps depend on each granularity's sampling cadence."
-    return f"At that horizon, forecast steps are: {', '.join(step_parts)}."
-
-def forecasting_horizon_notes(horizon: str) -> list[str]:
-    if horizon == "1step":
-        return [
-            "- A `1step` horizon is evaluated across the whole test split; it is one row ahead per timestamp, not a single forecast point.",
-            "- Because row duration differs by granularity, raw, 30s, and 1min one-step metrics should not be treated as the same real-time horizon.",
-        ]
-    return [
-        f"- This run uses a common real-time horizon: `{horizon}`.",
-        f"- {forecast_horizon_step_summary(horizon)}",
-    ]
 
 def build_model_report_markdown(spec: dict[str, Any]) -> str:
     if spec["model_key"] == "univariate_mlp_target_lags":

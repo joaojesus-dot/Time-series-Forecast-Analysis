@@ -1,18 +1,18 @@
+"""Stage 3 ARIMA review plots and summary report writer."""
+
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
-import warnings
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
-from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
 
-from .helpers import *  # noqa: F403
+from .helpers import _safe_filename, _save_figure, first_forecast_output_scale
 
-# Stage 3 ARIMA review plots and summary report writer.
+from ..reports.helpers import best_metric_rows
+from ..reports.arimax import write_arima_review_report
+
 
 def write_stage3_arima_review(stage_dir: Path, output_dir: Path | None = None) -> None:
     """Create offline ARIMA grid-search plots from saved Stage 3 artifacts."""
@@ -111,7 +111,8 @@ def write_arima_best_metric_plots(metrics: pd.DataFrame, output_dir: Path) -> No
         scored["evaluation_mode"] = "direct_test_path"
     output_dir.mkdir(parents=True, exist_ok=True)
     arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
-    best = _best_archived_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
+    best = best_metric_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
+    # Keep evaluation modes separate so the export preserves a winner for each protocol.
     best.to_csv(output_dir / "best_arima_by_candidate.csv", index=False)
     long = best.melt(
         id_vars=["candidate_label", "evaluation_mode", "model", "p", "d", "q"],
@@ -138,7 +139,7 @@ def write_arima_evaluation_mode_plots(scored: pd.DataFrame, output_dir: Path) ->
     arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
     if arima_scored.empty:
         return
-    best = _best_archived_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
+    best = best_metric_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
     for metric in ["r2", "mae", "rmse"]:
         if metric not in best.columns:
             continue
@@ -191,7 +192,7 @@ def write_arima_candidate_forecast_plots(
         forecasts["evaluation_mode"] = "direct_test_path"
     output_dir.mkdir(parents=True, exist_ok=True)
     scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
-    best = _best_archived_rows(scored, ["candidate_label", "evaluation_mode"], "r2")
+    best = best_metric_rows(scored, ["candidate_label", "evaluation_mode"], "r2")
     merge_keys = ["candidate_label", "evaluation_mode", "model", "p", "d", "q"]
     selected = forecasts.merge(best[merge_keys].drop_duplicates(), on=merge_keys, how="inner")
     if selected.empty:
@@ -200,7 +201,7 @@ def write_arima_candidate_forecast_plots(
         plot_frame = frame.sort_values("ds").head(max_points).copy()
         if plot_frame.empty:
             continue
-        output_scale = _first_forecast_output_scale(plot_frame)
+        output_scale = first_forecast_output_scale(plot_frame)
         y_label = "Scaled target" if output_scale == "scaled" else "Target"
         model_name = str(plot_frame["model"].iloc[0])
         fig, axes = plt.subplots(2, 1, figsize=(13, 7), sharex=True)
@@ -225,104 +226,3 @@ def write_arima_candidate_forecast_plots(
             fig,
             output_dir / f"{_safe_filename(str(candidate_label))}_{_safe_filename(str(evaluation_mode))}_best_arima_forecast.png",
         )
-
-def write_arima_review_report(
-    metrics: pd.DataFrame,
-    planning: pd.DataFrame,
-    forecasts: pd.DataFrame,
-    output_path: Path,
-) -> None:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    scored = metrics[pd.to_numeric(metrics.get("r2"), errors="coerce").notna()].copy() if not metrics.empty else pd.DataFrame()
-    lines = [
-        "# Stage 3 ARIMA Grid Search Review",
-        "",
-        "## Scope",
-        "This report is generated from saved Stage 3 ARIMA artifacts. It does not rerun ARIMA.",
-        "",
-        "## Evaluation Concepts",
-        "- `rolling_horizon` repeatedly refits ARIMA using only observations available before each forecast origin, then predicts the 3-minute target. This matches the operational forecasting question.",
-        "- `direct_test_path` was used as a diagnostic contrast. It fits ARIMA once on the training split and forecasts the full test period, which showed severe drift on raw data, so it is not part of the final ARIMA grid.",
-        "- `Persistence_rolling_horizon` is a separate baseline for rolling mode. It predicts that the future target equals the last available target value.",
-        "- Rolling windows are capped by granularity to keep repeated ARIMA refits feasible while preserving coverage across the test period.",
-        "",
-        "## Fit Status",
-        "",
-    ]
-    if metrics.empty:
-        lines.append("No ARIMA metrics were available.")
-    else:
-        status_counts = metrics["fit_status"].fillna("unknown").value_counts().to_dict()
-        lines.extend([f"- `{status}`: {count}" for status, count in status_counts.items()])
-    if not planning.empty:
-        lines.extend(["", "## Grid Planning", "", "| Candidate | Local Minima Lag | Resolved Max p/q |", "|---|---:|---:|"])
-        for row in planning.to_dict("records"):
-            lines.append(
-                f"| {row.get('candidate_label')} | {row.get('local_minima_lag', '')} | "
-                f"{row.get('resolved_max_p_q', '')} |"
-            )
-    if scored.empty:
-        lines.extend(
-            [
-                "",
-                "## Evaluation Metrics",
-                "No scored ARIMA fits are available yet. The current metrics table records failed fits only, so metric heatmaps and forecast overlays cannot be produced until ARIMA is rerun after the alignment fix.",
-            ]
-        )
-    else:
-        if "evaluation_mode" not in scored.columns:
-            scored["evaluation_mode"] = "direct_test_path"
-        arima_scored = scored[~scored["model"].astype(str).str.startswith("Persistence")].copy()
-        best = _best_archived_rows(arima_scored, ["candidate_label", "evaluation_mode"], "r2")
-        lines.extend(
-            [
-                "",
-                "## Best ARIMA Per Candidate And Mode",
-                "",
-                "| Candidate | Mode | Model | R2 | MAE | RMSE |",
-                "|---|---|---|---:|---:|---:|",
-            ]
-        )
-        for row in best.to_dict("records"):
-            lines.append(
-                f"| {row['candidate_label']} | {row.get('evaluation_mode', '')} | {row['model']} | {float(row['r2']):.4f} | "
-                f"{float(row['mae']):.4f} | {float(row['rmse']):.4f} |"
-            )
-        persistence = scored[scored["model"].astype(str).str.startswith("Persistence")].copy()
-        rolling = best[best["evaluation_mode"].eq("rolling_horizon")].copy()
-        if not persistence.empty and not rolling.empty:
-            lines.extend(
-                [
-                    "",
-                    "## Rolling ARIMA Versus Persistence",
-                    "",
-                    "| Candidate | Model | R2 | MAE | RMSE |",
-                    "|---|---|---:|---:|---:|",
-                ]
-            )
-            comparison = pd.concat(
-                [
-                    rolling.assign(comparison_model="Best rolling ARIMA"),
-                    persistence.assign(comparison_model="Persistence"),
-                ],
-                ignore_index=True,
-            ).sort_values(["candidate_label", "comparison_model"])
-            for row in comparison.to_dict("records"):
-                lines.append(
-                    f"| {row['candidate_label']} | {row['comparison_model']} | {float(row['r2']):.4f} | "
-                    f"{float(row['mae']):.4f} | {float(row['rmse']):.4f} |"
-                )
-    lines.extend(
-        [
-            "",
-            "## Supporting Artifacts",
-            "- `grid_search/*_fit_status_heatmap.png`",
-            "- `grid_search/*_r2_heatmap.png` when scored fits exist",
-            "- `metrics/best_arima_metrics_by_candidate.png` when scored fits exist",
-            "- `forecast_windows/*_best_arima_forecast.png` when forecast CSVs exist",
-            "",
-        ]
-    )
-    if forecasts.empty:
-        lines.append("No `arima_forecasts.csv` file was available when this report was generated.")
-    output_path.write_text("\n".join(lines), encoding="utf-8")

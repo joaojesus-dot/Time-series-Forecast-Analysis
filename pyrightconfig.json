@@ -1,13 +1,13 @@
 {
   "venvPath": ".",
-  "venv": ".venv",
+  "venv": ".venv-models-cpu",
   "extraPaths": ["python_scripts"],
   "include": ["python_scripts", "tests"],
   "exclude": [
     "**/__pycache__",
     "outputs",
     "data",
-    ".venv"
+    ".venv*"
   ],
   "typeCheckingMode": "basic",
   "reportArgumentType": "none",

@@ -1,22 +1,21 @@
 ﻿from __future__ import annotations
 
-import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_scripts"))
-
-from models.arimax import (  # noqa: E402
+from python_scripts.models.arimax import (
     arima_evaluation_modes,
     arima_orders_for_candidate,
     arima_orders_for_granularity,
     build_arima_planning_summary,
     build_arima_candidate_fit_plan,
 )
-from models.ets import (  # noqa: E402
+from python_scripts.models.arimax.arima import load_arima_checkpoint
+from python_scripts.models.ets import (
     build_exponential_smoothing_candidate_fit_plan,
     build_exponential_smoothing_top3_parameters,
     exponential_smoothing_alpha_grid,
@@ -25,15 +24,15 @@ from models.ets import (  # noqa: E402
     extract_optimized_exponential_smoothing_parameters,
     optimize_ses_alpha_like_statsforecast,
 )
-from models.lstm import (  # noqa: E402
+from python_scripts.models.lstm import (
     configured_lstm_model_variants,
     lstm_config_for_candidate,
     rolling_max_windows_for_granularity,
     select_lstm_decoder_hidden_size,
     select_lstm_hidden_size,
 )
-from models.mlp import select_hidden_layer_sizes  # noqa: E402
-from models.helpers import (  # noqa: E402
+from python_scripts.models.mlp import select_hidden_layer_sizes
+from python_scripts.models.helpers import (
     build_generic_forecast_metric_row,
     build_split_first_granularity_frame,
     build_training_history_frame,
@@ -41,9 +40,9 @@ from models.helpers import (  # noqa: E402
     inverse_prepared_predictions,
     learning_rates_for_candidate,
 )
-from orchestrator import resolve_current_stage_output  # noqa: E402
-from plots import write_mlp_training_diagnostic_plots, write_univariate_metric_comparison  # noqa: E402
-from reports import build_arima_report_sections, build_exponential_smoothing_report_sections, match_selected_candidate_rows  # noqa: E402
+from python_scripts.orchestrator import resolve_current_stage_output
+from python_scripts.plots import write_mlp_training_diagnostic_plots, write_univariate_metric_comparison
+from python_scripts.reports import build_arima_report_sections, build_exponential_smoothing_report_sections, match_selected_candidate_rows
 
 
 class ForecastingUnivariateTests(unittest.TestCase):
@@ -323,6 +322,29 @@ class ForecastingUnivariateTests(unittest.TestCase):
 
         self.assertEqual(0.0001, float(selected.loc[0, "learning_rate_init"]))
         self.assertEqual("best_raw", selected.loc[0, "role"])
+
+    def test_arima_checkpoints_keep_only_saved_fits_and_their_forecasts(self) -> None:
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            models = ["ARIMA_p1_d0_q1", "ARIMA_p1_d0_q1", "ARIMA_p1_d0_q2", "ARIMA_p1_d0_q3"]
+            fits = pd.DataFrame({
+                "candidate_label": "probe",
+                "model": models,
+                "evaluation_mode": "rolling_horizon",
+                "fit_status": ["scored", "scored", "scored", "failed"],
+                "evaluation_signature": "checkpoint",
+            })
+            fits.to_csv(output / "arima_metrics.csv", index=False)
+            fits.iloc[[0, 1, 3]][["candidate_label", "model", "evaluation_mode"]].assign(
+                ds="2026-01-01",
+            ).to_csv(output / "arima_forecasts.csv", index=False)
+
+            metrics, forecasts = load_arima_checkpoint(output, "checkpoint", True, include_persistence=False)
+
+            self.assertEqual(list(metrics["model"]), [models[0]])
+            self.assertEqual(list(forecasts["model"]), [models[0]])
+            incompatible, _ = load_arima_checkpoint(output, "changed", True, include_persistence=False)
+            self.assertTrue(incompatible.empty)
 
     def test_arima_grid_uses_explicit_equal_p_q_values(self) -> None:
         orders = arima_orders_for_granularity(

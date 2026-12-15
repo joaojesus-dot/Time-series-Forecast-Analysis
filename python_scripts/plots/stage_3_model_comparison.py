@@ -1,51 +1,25 @@
+"""Final Stage 3 univariate model comparison plots."""
+
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
-import warnings
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
-from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
 
-from .helpers import *  # noqa: F403
+from .helpers import _save_figure
 
-# Final Stage 3 univariate model comparison plots.
+from ..reports.stage_3_model_comparison import (
+    read_saved_stage3_comparison,
+    write_saved_stage3_comparison_report,
+)
+
 
 def write_stage3_univariate_r2_review(stage3_root: Path, output_dir: Path | None = None) -> None:
     output_dir = output_dir or stage3_root / "model_comparison"
 
-    rows = []
-    rows.extend(
-        _stage3_best_r2_rows(
-            stage3_root / "univariate_mlp" / "tables" / "forecasting_summary" / "univariate_mlp_test_comparison.csv",
-            "MLP",
-        )
-    )
-    rows.extend(
-        _stage3_best_r2_rows(
-            stage3_root / "univariate_lstm" / "tables" / "forecasting_summary" / "univariate_lstm_test_comparison.csv",
-            "LSTM",
-        )
-    )
-    rows.extend(
-        _stage3_best_r2_rows(
-            stage3_root / "univariate_arima" / "forecasting" / "arima_metrics.csv",
-            "ARIMA",
-            exclude_prefix="Persistence",
-        )
-    )
-    rows.extend(
-        _stage3_best_r2_rows(
-            stage3_root / "univariate_exponential_smoothing" / "forecasting" / "exponential_smoothing_metrics.csv",
-            "ETS",
-            exclude_family="persistence",
-        )
-    )
-
-    comparison = pd.DataFrame(rows)
+    comparison = read_saved_stage3_comparison(stage3_root)
     if comparison.empty:
         return
 
@@ -56,10 +30,13 @@ def write_stage3_univariate_r2_review(stage3_root: Path, output_dir: Path | None
 
     _write_stage3_univariate_metric_panels(comparison, output_dir / "stage3_univariate_metrics_by_granularity.png")
     _write_stage3_univariate_r2_by_model(comparison, output_dir / "stage3_univariate_r2_by_model_family.png")
+    write_stage3_runtime_vs_accuracy_plot(
+        comparison,
+        output_dir / "stage3_runtime_vs_accuracy.png",
+    )
 
-    winners = comparison.groupby("granularity", as_index=False).head(1)
-    overall_best = comparison.sort_values(["r2", "rmse", "mae"], ascending=[False, True, True]).head(1)
 
+    # This summary averages the saved family winners that share a candidate, and records how many contribute.
     candidate_summary = (
         comparison.groupby(["granularity", "candidate_label"], as_index=False)
         .agg(
@@ -87,85 +64,177 @@ def write_stage3_univariate_r2_review(stage3_root: Path, output_dir: Path | None
     _save_figure(fig, output_dir / "stage3_candidate_summary.png")
 
     selected_candidate = candidate_summary.iloc[0] if not candidate_summary.empty else None
-    best_row = overall_best.iloc[0] if not overall_best.empty else None
+    if selected_candidate is not None:
+        write_stage3_main_candidate_forecast_overlay(
+            stage3_root=stage3_root,
+            selected_candidate_label=str(selected_candidate["candidate_label"]),
+            output_path=output_dir / "stage3_main_candidate_forecast_overlay.png",
+        )
+    write_saved_stage3_comparison_report(comparison, candidate_summary, output_dir)
 
-    conclusion = "No model comparison rows were available."
-    if best_row is not None and selected_candidate is not None:
-        conclusion = (
-            f"The best univariate model was {best_row['model_family']} on `{best_row['candidate_label']}` "
-            f"with R2={float(best_row['r2']):.3f}. "
-            f"For multivariate analysis, the selected candidate is `{selected_candidate['candidate_label']}` "
-            f"because it has the best mean R2 across the evaluated univariate model families "
-            f"(mean R2={float(selected_candidate['mean_r2']):.3f}) and includes the strongest single "
-            f"univariate result, in particular the ARIMA result on the 1min candidate."
+
+def write_stage3_runtime_vs_accuracy_plot(comparison: pd.DataFrame, output_path: Path) -> None:
+    required = {"runtime_seconds", "r2", "model_family", "granularity"}
+    if comparison.empty or not required.issubset(comparison.columns):
+        return
+
+    fig, axis = plt.subplots(figsize=(10, 6))
+    sns.scatterplot(
+        data=comparison,
+        x="runtime_seconds",
+        y="r2",
+        hue="model_family",
+        style="granularity",
+        s=90,
+        ax=axis,
+    )
+    axis.set_title("Stage 3 - Runtime Vs Accuracy")
+    axis.set_xlabel("Runtime seconds")
+    axis.set_ylabel("R2")
+    axis.legend(loc="best", fontsize=8)
+
+    _save_figure(fig, output_path)
+
+
+def write_stage3_main_candidate_forecast_overlay(
+    stage3_root: Path,
+    selected_candidate_label: str,
+    output_path: Path,
+    max_points: int = 240,
+) -> None:
+    forecast_sources = {
+        "MLP": stage3_root / "univariate_mlp" / "forecasting" / "mlp_forecasts.csv",
+        "ARIMA": stage3_root / "univariate_arima" / "forecasting" / "arima_forecasts.csv",
+        "ETS": stage3_root / "univariate_exponential_smoothing" / "forecasting" / "exponential_smoothing_forecasts.csv",
+        "LSTM": stage3_root / "univariate_lstm" / "forecasting" / "lstm_forecasts.csv",
+    }
+
+    rows: list[pd.DataFrame] = []
+
+    for family, path in forecast_sources.items():
+        if not path.exists():
+            continue
+
+        frame = pd.read_csv(path)
+        if frame.empty:
+            continue
+
+        if "ds" in frame.columns:
+            frame["ds"] = pd.to_datetime(frame["ds"], errors="coerce")
+
+        if "candidate_label" in frame.columns:
+            frame = frame[frame["candidate_label"].astype(str).eq(selected_candidate_label)].copy()
+
+        if family == "ARIMA" and "model" in frame.columns:
+            frame = frame[~frame["model"].astype(str).str.startswith("Persistence")].copy()
+
+        if family == "ETS" and "model_family" in frame.columns:
+            frame = frame[~frame["model_family"].astype(str).str.lower().eq("persistence")].copy()
+
+        if frame.empty or not {"ds", "y", "forecast"}.issubset(frame.columns):
+            continue
+
+        frame = frame.sort_values("ds").head(max_points).copy()
+        frame["model_family"] = family
+        rows.append(frame[["ds", "y", "forecast", "model_family"]])
+
+    if not rows:
+        return
+
+    combined = pd.concat(rows, ignore_index=True)
+    # Draw one observed trace. Forecast traces retain each model's saved timestamps.
+    actual = combined.sort_values("ds").drop_duplicates("ds").head(max_points)
+
+    fig, axis = plt.subplots(figsize=(14, 5))
+    axis.plot(
+        actual["ds"],
+        actual["y"],
+        color="#222222",
+        linewidth=1.4,
+        label="Actual",
+    )
+
+    for family, frame in combined.groupby("model_family"):
+        frame = frame.sort_values("ds").head(max_points)
+        axis.plot(
+            frame["ds"],
+            frame["forecast"],
+            linewidth=1.0,
+            label=family,
         )
 
-    lines = [
-        "# Stage 3 Univariate Model Comparison",
-        "",
-        "## Scope",
-        "",
-        "Stage 3 compares advanced univariate model families at the project 3-minute horizon. "
-        "Stage 2 already narrowed the main project path to `1min_d1_smooth_none`; raw and 30s "
-        "Stage 3 results are retained as supporting exploratory evidence.",
-        "",
-        "## Conclusion",
-        "",
-        conclusion,
-        "",
-        "Final model selection is ranked by R2. RMSE and MAE are used as secondary checks, and "
-        "percentage-error metrics are intentionally excluded from the narrative because the target "
-        "is evaluated on the scaled/differenced project output.",
-        "",
-        "## Best Model Family Per Granularity",
-        "",
-        _markdown_table(
-            winners[
-                [
-                    "granularity",
-                    "model_family",
-                    "candidate_label",
-                    "model",
-                    "configuration",
-                    "mae",
-                    "rmse",
-                    "r2",
-                    "runtime_seconds",
-                ]
-            ]
-        ),
-        "",
-        "## Candidate Summary",
-        "",
-        _markdown_table(
-            candidate_summary[
-                [
-                    "granularity",
-                    "candidate_label",
-                    "mean_r2",
-                    "best_r2",
-                    "model_family_count",
-                ]
-            ]
-        ),
-        "",
-        "## Family Comparison",
-        "",
-        _markdown_table(
-            comparison[
-                [
-                    "granularity",
-                    "model_family",
-                    "candidate_label",
-                    "model",
-                    "configuration",
-                    "mae",
-                    "rmse",
-                    "r2",
-                    "runtime_seconds",
-                ]
-            ]
-        ),
-    ]
+    axis.set_title(f"Stage 3 - Main Candidate Forecast Overlay ({selected_candidate_label})")
+    axis.set_xlabel("Date")
+    axis.set_ylabel("Target / transformed target")
+    axis.legend(loc="best", fontsize=8)
 
-    (output_dir / "stage3_univariate_model_comparison.md").write_text("\n".join(lines), encoding="utf-8")
+    _save_figure(fig, output_path)
+
+
+def _write_stage3_univariate_metric_panels(comparison: pd.DataFrame, output_path: Path) -> None:
+    required = {"granularity", "model_family", "mae", "rmse", "r2"}
+    if comparison.empty or not required.issubset(comparison.columns):
+        return
+
+    fig, axes = plt.subplots(1, 2, figsize=(16, 5))
+
+    sns.barplot(data=comparison, x="granularity", y="r2", hue="model_family", ax=axes[0])
+    axes[0].set_title("R2 Across Model Families")
+    axes[0].set_xlabel("Granularity")
+    axes[0].set_ylabel("R2")
+    axes[0].legend(loc="best", fontsize=8, title="Model family")
+
+    long_errors = comparison.melt(
+        id_vars=["granularity", "model_family"],
+        value_vars=["mae", "rmse"],
+        var_name="metric",
+        value_name="value",
+    )
+    sns.barplot(data=long_errors, x="granularity", y="value", hue="metric", ax=axes[1])
+    axes[1].set_title("Error Metrics Across Granularities")
+    axes[1].set_xlabel("Granularity")
+    axes[1].set_ylabel("Error")
+    axes[1].legend(loc="best", fontsize=8, title="Metric")
+
+    _save_figure(fig, output_path)
+
+
+def _write_stage3_univariate_r2_by_model(comparison: pd.DataFrame, output_path: Path) -> None:
+    required = {"granularity", "model_family", "r2"}
+    if comparison.empty or not required.issubset(comparison.columns):
+        return
+
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+    sns.lineplot(
+        data=comparison.sort_values(["model_family", "granularity"]),
+        x="granularity",
+        y="r2",
+        hue="model_family",
+        marker="o",
+        linewidth=1.8,
+        ax=axes[0],
+    )
+    axes[0].set_title("Stage 3 R2 Across Granularities")
+    axes[0].set_xlabel("Granularity")
+    axes[0].set_ylabel("Best R2")
+    axes[0].legend(loc="best", fontsize=8, title="Model family")
+
+    if "runtime_seconds" in comparison.columns:
+        sns.scatterplot(
+            data=comparison,
+            x="runtime_seconds",
+            y="r2",
+            hue="model_family",
+            style="granularity",
+            s=90,
+            ax=axes[1],
+        )
+        axes[1].set_title("Runtime Vs Accuracy")
+        axes[1].set_xlabel("Runtime seconds")
+        axes[1].set_ylabel("R2")
+        axes[1].legend(loc="best", fontsize=8)
+    else:
+        axes[1].set_visible(False)
+
+    _save_figure(fig, output_path)

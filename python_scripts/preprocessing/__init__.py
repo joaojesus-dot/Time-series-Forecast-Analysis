@@ -1,10 +1,18 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, TypedDict
 
 import numpy as np
 import pandas as pd
+
+from .extraction import (
+    FeatureSelection as FeatureSelection,
+    build_feature_selection as build_feature_selection,
+    build_feature_subset as build_feature_subset,
+    find_target_column as find_target_column,
+    load_repaired_boiler_frame as load_repaired_boiler_frame,
+    variables_for_candidate as variables_for_candidate,
+)
 
 
 class Scaler(TypedDict, total=False):
@@ -17,13 +25,6 @@ class Scaler(TypedDict, total=False):
     scale: float
 
 
-class FeatureSelection(TypedDict):
-    target_column: str
-    candidate_a_features: list[str]
-    candidate_b_features: list[str]
-    candidate_c_features: list[str]
-
-
 SUPPORTED_AGGREGATIONS = {
     "mean": "mean",
     "median": "median",
@@ -33,65 +34,6 @@ SUPPORTED_AGGREGATIONS = {
     "max": "max",
     "std": "std",
 }
-
-
-# ---------------------------------------------------------------------------
-# Boiler data preparation
-# ---------------------------------------------------------------------------
-# The boiler source provides a raw file and an AutoReg-repaired file. We keep
-# this repair step explicit because all later KDD artifacts must be traceable to
-# the same cleaned working frame.
-
-def load_repaired_boiler_frame(data_folder: Path) -> pd.DataFrame:
-    raw = pd.read_csv(data_folder / "data.csv")
-    autoreg = pd.read_csv(data_folder / "data_AutoReg.csv")
-    return raw.combine_first(autoreg)
-
-
-def build_feature_subset(
-    dataset: pd.DataFrame,
-    target_column: str,
-    feature_columns: list[str],
-    timestamp_column: str = "date",
-) -> pd.DataFrame:
-    return dataset[[timestamp_column, target_column, *feature_columns]].copy()
-
-
-def build_feature_selection(family_reduction_rows: list[dict[str, Any]]) -> FeatureSelection:
-    """Derive forecasting subsets from the family-reduction config."""
-    target_column = find_target_column(family_reduction_rows)
-    return {
-        "target_column": target_column,
-        "candidate_a_features": variables_for_candidate(family_reduction_rows, "A", target_column),
-        "candidate_b_features": variables_for_candidate(family_reduction_rows, "B", target_column),
-        "candidate_c_features": variables_for_candidate(family_reduction_rows, "C", target_column),
-    }
-
-
-def find_target_column(family_reduction_rows: list[dict[str, Any]]) -> str:
-    """Read the single target variable marked in the family-reduction config."""
-    for row in family_reduction_rows:
-        for representative in row.get("representative_variables", []):
-            if representative.get("role") == "target":
-                return str(representative["name"])
-    raise ValueError("No target representative found in family reduction config.")
-
-
-def variables_for_candidate(
-    family_reduction_rows: list[dict[str, Any]],
-    candidate: str,
-    target_column: str,
-) -> list[str]:
-    """Return non-target representative variables assigned to one candidate set."""
-    variables = []
-    for row in family_reduction_rows:
-        for representative in row.get("representative_variables", []):
-            name = str(representative["name"])
-            if name == target_column:
-                continue
-            if candidate in representative.get("candidates", []):
-                variables.append(name)
-    return variables
 
 
 # ---------------------------------------------------------------------------
@@ -126,6 +68,7 @@ def change_granularity(
     )
     resampled = resampler.agg(aggregation_map)
 
+    # With a 5-second input cadence, a complete 30-second bin contains six readings.
     if policy["drop_partial_windows"]:
         expected_count = expected_rows_per_window(output_granularity, policy["input_frequency"])
         window_counts = resampler.size()
@@ -169,6 +112,9 @@ def normalize_resampling_policy(
     if resampling_policy:
         policy.update(resampling_policy)
 
+    # A bin must be labelled when its complete contents are available to the forecaster.
+    if policy["label"] != "right":
+        raise ValueError("Forecasting resampling requires right-labelled intervals.")
     validate_aggregation_name(str(policy["default_aggregation"]))
     for aggregation_name in policy["column_aggregations"].values():
         validate_aggregation_name(str(aggregation_name))
@@ -422,7 +368,10 @@ def build_forecasting_frame(
     for column in exogenous_columns or []:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
 
+    # Sort before splitting by row position. Model inputs use ds for time and y for the target.
     frame = frame.dropna(subset=selected_columns).sort_values(timestamp_column)
+    if frame[timestamp_column].duplicated().any():
+        raise ValueError("Forecast input timestamps must be unique.")
     frame = frame.rename(columns={timestamp_column: "ds", target_column: "y"}).assign(unique_id=id_key)
     return frame[["unique_id", "ds", "y"] + list(exogenous_columns or [])]
 
@@ -523,6 +472,7 @@ def build_scaled_target_frame(
     scaling_method: str = "standard",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     train_frame, test_frame = split_train_test(frame, train_fraction)
+    # Fit on the earlier rows and reuse those parameters on both splits to avoid leaking test values.
     scaler = fit_linear_scaler(train_frame["y"], scaling_method)
 
     scaled_frame = pd.concat(

@@ -11,11 +11,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from industrial_replay.__main__ import write_results
-from industrial_replay.core import (
+from python_scripts.replay.demo import write_results
+from python_scripts.replay.core import (
     Decision, Event, Observation, Protocol, ReplayEngine, event_metrics,
-    regular_grid, run_experiment, synthetic_sample, within_block,
+    regular_grid, run_experiment, within_block,
 )
+from python_scripts.replay.demo import synthetic_sample
 
 
 class CpuReplayTests(unittest.TestCase):

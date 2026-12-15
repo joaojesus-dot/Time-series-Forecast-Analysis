@@ -28,6 +28,11 @@ NUMERIC_COLUMNS = [
     "hidden_units",
 ]
 
+if __package__:
+    from .helpers import first_forecast_output_scale
+else:
+    from helpers import first_forecast_output_scale
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Regenerate Stage 2 result plots from saved CSV artifacts.")
@@ -460,15 +465,6 @@ def write_single_forecast_overlay(frame: pd.DataFrame, output_path: Path, title:
     axes[1].set_xlabel("date")
     axes[1].set_ylabel(f"Forecast - actual ({output_scale})")
     save_figure(fig, output_path)
-
-
-def first_forecast_output_scale(frame: pd.DataFrame) -> str:
-    if "forecast_output_scale" not in frame.columns:
-        return "original"
-    values = frame["forecast_output_scale"].dropna()
-    if values.empty:
-        return "original"
-    return str(values.iloc[0])
 
 
 def write_training_convergence_plots(training_history: pd.DataFrame, metrics: pd.DataFrame, output_dir: Path) -> None:

@@ -1,9 +1,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import pandas as pd
+
+
+class FeatureSelection(TypedDict):
+    target_column: str
+    candidate_a_features: list[str]
+    candidate_b_features: list[str]
+    candidate_c_features: list[str]
 
 
 def build_boiler_quality_summary(folder: Path) -> dict[str, Any]:
@@ -19,7 +26,7 @@ def build_boiler_quality_summary(folder: Path) -> dict[str, Any]:
     changed_cells = (raw_frame.ne(repaired_source_frame) & ~(raw_frame.isna() & repaired_source_frame.isna())).sum().sum()
 
     return {
-        "sources": ["data.csv", "data_AutoReg.csv", "columns.csv", "PROVENANCE.json"],
+        "sources": [raw_path.name, repaired_source_path.name],
         "rows": len(raw_frame),
         "timestamp_column": "date",
         "time_range_start": timestamps.min(),
@@ -65,3 +72,71 @@ def analyze_boiler(folder: Path) -> str:
 
 
 DATASET_ANALYZERS = {"chinese_boiler_dataset": analyze_boiler}
+
+
+# ---------------------------------------------------------------------------
+# Boiler data preparation
+# ---------------------------------------------------------------------------
+# The boiler source provides a raw file and an AutoReg-repaired file. We keep
+# this repair step explicit because all later KDD artifacts must be traceable to
+# the same cleaned working frame.
+
+def load_repaired_boiler_frame(data_folder: Path) -> pd.DataFrame:
+    raw = pd.read_csv(data_folder / "data.csv")
+    autoreg = pd.read_csv(data_folder / "data_AutoReg.csv")
+    # Align repairs by the reading time. Index alignment can fill a row with a different instant.
+    raw = raw.set_index("date")
+    autoreg = autoreg.set_index("date")
+    if raw.index.hasnans or autoreg.index.hasnans or not raw.index.is_unique or not autoreg.index.is_unique:
+        raise ValueError("Boiler source timestamps must be present and unique for timestamp-aligned repair.")
+    if not raw.index.difference(autoreg.index).empty or not autoreg.index.difference(raw.index).empty:
+        raise ValueError("Raw and AutoReg boiler data must contain the same timestamps.")
+    if set(raw.columns) != set(autoreg.columns):
+        raise ValueError("Raw and AutoReg boiler data must contain the same sensor columns.")
+    return raw.fillna(autoreg).reset_index()
+
+
+def build_feature_subset(
+    dataset: pd.DataFrame,
+    target_column: str,
+    feature_columns: list[str],
+    timestamp_column: str = "date",
+) -> pd.DataFrame:
+    return dataset[[timestamp_column, target_column, *feature_columns]].copy()
+
+
+def build_feature_selection(family_reduction_rows: list[dict[str, Any]]) -> FeatureSelection:
+    """Derive forecasting subsets from the family-reduction config."""
+    target_column = find_target_column(family_reduction_rows)
+    return {
+        "target_column": target_column,
+        "candidate_a_features": variables_for_candidate(family_reduction_rows, "A", target_column),
+        "candidate_b_features": variables_for_candidate(family_reduction_rows, "B", target_column),
+        "candidate_c_features": variables_for_candidate(family_reduction_rows, "C", target_column),
+    }
+
+
+def find_target_column(family_reduction_rows: list[dict[str, Any]]) -> str:
+    """Read the single target variable marked in the family-reduction config."""
+    for row in family_reduction_rows:
+        for representative in row.get("representative_variables", []):
+            if representative.get("role") == "target":
+                return str(representative["name"])
+    raise ValueError("No target representative found in family reduction config.")
+
+
+def variables_for_candidate(
+    family_reduction_rows: list[dict[str, Any]],
+    candidate: str,
+    target_column: str,
+) -> list[str]:
+    """Return non-target representative variables assigned to one candidate set."""
+    variables = []
+    for row in family_reduction_rows:
+        for representative in row.get("representative_variables", []):
+            name = str(representative["name"])
+            if name == target_column:
+                continue
+            if candidate in representative.get("candidates", []):
+                variables.append(name)
+    return variables
