@@ -27,11 +27,20 @@ I used a **one-step forecast** to screen preprocessing choices. It predicts the 
 
 1. **Specialisation course in time-series data analysis · Stages 0–4.** I prepared the boiler data, screened preprocessing candidates with a one-step MLP, tested the three-minute horizon, then compared univariate and multivariate models at that horizon.
 2. **Portfolio preparation · Stage 5.** I added offline, timestamp-by-timestamp replay so a reviewer could see what the model knew at issuance, which value it predicted and how that forecast compared with the later observation.
+3. **Windows desktop app.** I added Boiler Forecast Lab so reviewers can browse the portfolio plots and reports, try one model configuration at a time using values from the original study, and compare named experiments. The replay and desktop extensions were developed with assistance from OpenAI Codex.
 
 ## Run the project
 
 - **Inspect the analysis without training.** Open the [eight selected charts and their supporting tables](outputs/chinese_boiler_dataset/final/README.md).
+- **Explore on Windows (x64).** Download `BoilerForecastLab-win-x64.zip` from [Releases](https://github.com/joaojesus-dot/Time-series-Forecast-Analysis/releases) when the Windows package is available. Extract the whole ZIP and start `ForecastDesk.exe`. The app opens on **Final portfolio run**, with **Plots** and **Reports** available in the window. Under **Run**, name an experiment, pick a model and run one configuration. **Compare** shows the metric differences for runs on the same evaluation basis. Local runs from the packaged app are stored in `%LOCALAPPDATA%\BoilerForecastLab\history`.
 - **Run from VS Code or the terminal.** The [stage configuration guide](python_scripts/config/README.md) describes the tasks, the input files and the output layout.
+
+<details>
+<summary>Build the Windows package</summary>
+
+Use the [Package Boiler Forecast Lab](https://github.com/joaojesus-dot/Time-series-Forecast-Analysis/actions/workflows/package-windows-app.yml) workflow to build the ZIP as a workflow artifact. To build it locally, use PowerShell on Windows x64 with the .NET 10 SDK and uv installed, then run `./desktop/Build-Package.ps1 -OutputDirectory <folder>`. The package includes the CPU runtime, the boiler data and the final portfolio artefacts. The academic pipeline and its full searches remain available via the terminal.
+
+</details>
 
 <details>
 <summary>Terminal commands for preprocessing and replay</summary>
@@ -47,14 +56,14 @@ $python = '.\.venv-models-cpu\Scripts\python.exe'
 
 Stage 0 reads `data.csv` and `data_AutoReg.csv` under `data/chinese_boiler_dataset/`. Skip the first command when the derived `subset_B_1min.csv` is already available in `data/chinese_boiler_dataset/derived/`. The **Stage 0 - Preprocessing** and **Stage 5 - Boiler Replay** VS Code tasks expose the same workflow.
 
-The replay folder contains `forecasts.csv` with the issue and target timestamps, `replay.csv` with matched observations and residuals, plus the report and hash manifest. Add `--forecasting-device cpu` when running the full forecasting stages on a CPU environment.
+The replay folder contains `forecasts.csv` with the issue and target timestamps, `replay.csv` with matched observations and residuals, plus the report and hash manifest. Add `--forecasting-device cpu` when running the full forecasting stages on a CPU environment. The desktop app saves separate run histories under `outputs/chinese_boiler_dataset/history/desktop/`.
 
 </details>
 
 <details>
 <summary>Code map and synthetic demo</summary>
 
-The [orchestrator](python_scripts/orchestrator.py) calls [preprocessing](python_scripts/preprocessing/boiler.py) and the [forecasting pipeline](python_scripts/forecasting/pipeline.py). [Models](python_scripts/models), [plots](python_scripts/plots) and [reports](python_scripts/reports) implement the experiments and their outputs. The [replay stage](python_scripts/replay/stage.py) builds the chronological trace.
+The [orchestrator](python_scripts/orchestrator.py) calls [preprocessing](python_scripts/preprocessing/boiler.py) and the [forecasting pipeline](python_scripts/forecasting/pipeline.py). [Models](python_scripts/models), [plots](python_scripts/plots) and [reports](python_scripts/reports) implement the experiments and their outputs. The [replay stage](python_scripts/replay/stage.py) builds the chronological trace, and the [desktop project](desktop/ForecastDesk.csproj) calls the Python pipeline.
 
 Run `python -m python_scripts.replay.demo` for the separate synthetic replay. The seeded example exercises missing readings and a residual-based detector on fictional inputs. The optional `python -m python_scripts.replay.comparison --max-steps 5000` command runs the synthetic model comparison in the scientific Python environment.
 

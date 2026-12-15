@@ -59,7 +59,7 @@ def run_univariate_analysis(
             plots_dir=plots_dir,
             timestamp_column=timestamp_column,
         )
-        print(f"[Univariate] Finished ARIMA grid: {len(arima_results['arima_metrics'])} scored fits.", flush=True)
+        print(f"[Univariate] Finished ARIMA grid: {len(arima_results['arima_metrics'])} metric rows.", flush=True)
     else:
         arima_results = {
             "arima_forecasts": pd.DataFrame(columns=["ds", "y", "forecast", "granularity"]),
@@ -80,7 +80,7 @@ def run_univariate_analysis(
             output_dir=output_dir,
             timestamp_column=timestamp_column,
         )
-        print(f"[Univariate] Finished exponential-smoothing grid: {len(ets_results['exponential_smoothing_metrics'])} scored fits.", flush=True)
+        print(f"[Univariate] Finished exponential-smoothing grid: {len(ets_results['exponential_smoothing_metrics'])} metric rows.", flush=True)
     else:
         ets_results = {
             "exponential_smoothing_forecasts": pd.DataFrame(columns=["ds", "y", "forecast", "granularity"]),

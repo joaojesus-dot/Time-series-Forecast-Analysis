@@ -22,3 +22,7 @@ data/*
 .venv-cpu/
 .venv-models-cpu/
 outputs/chinese_boiler_dataset/current/stage_5_replay/
+
+# Windows desktop builds.
+/desktop/bin/
+/desktop/obj/

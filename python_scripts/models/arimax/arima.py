@@ -924,10 +924,14 @@ def build_arima_candidate_fit_plan(
     candidate_specs: list[dict[str, Any]],
     arima_config: dict[str, Any],
 ) -> list[tuple[dict[str, Any], int, int, int, str]]:
+    selected_order = arima_config.get("experiment_order")
     plan = []
     for candidate in candidate_specs:
         for p_value, d_value, q_value, source in arima_orders_for_candidate(arima_config, candidate):
-            plan.append((candidate, p_value, d_value, q_value, source))
+            if selected_order is None or [p_value, d_value, q_value] == selected_order:
+                plan.append((candidate, p_value, d_value, q_value, source))
+    if selected_order is not None and len(plan) != 1:
+        raise ValueError("An ARIMA experiment requires exactly one available fit.")
     return sorted(
         plan,
         key=lambda item: (

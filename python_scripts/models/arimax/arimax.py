@@ -164,11 +164,16 @@ def build_arimax_candidate_fit_plan(
     candidates: list[dict[str, Any]],
     arimax_config: dict[str, Any],
 ) -> list[tuple[dict[str, Any], tuple[int, int, int]]]:
-    return [
+    selected_order = arimax_config.get("experiment_order")
+    plan = [
         (candidate, order)
         for candidate in candidates
         for order in arimax_orders_for_feature_set(arimax_config, str(candidate["feature_set"]))
+        if selected_order is None or list(order) == selected_order
     ]
+    if selected_order is not None and len(plan) != 1:
+        raise ValueError("An ARIMAX experiment requires exactly one available fit.")
+    return plan
 
 def build_arimax_planning_summary(
     candidates: list[dict[str, Any]],
